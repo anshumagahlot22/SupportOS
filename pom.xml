@@ -21,6 +21,7 @@
     <modules>
         <module>common</module>
         <module>auth-service</module>
+        <module>ticket-service</module>
     </modules>
 
     <properties>
