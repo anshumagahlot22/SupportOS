@@ -1,0 +1,50 @@
+package com.supportos.common.web;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Shared exception mapping for the MVC services. Each service registers it as a bean.
+ */
+@RestControllerAdvice
+public class BaseExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(BaseExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiError> handleApi(ApiException e, HttpServletRequest request) {
+        return ResponseEntity.status(e.status())
+                .body(ApiError.of(e.status(), e.code(), e.getMessage(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException e, HttpServletRequest request) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        e.getBindingResult().getFieldErrors()
+                .forEach(err -> fields.putIfAbsent(err.getField(), err.getDefaultMessage()));
+        return ResponseEntity.badRequest()
+                .body(ApiError.withFieldErrors(400, "Request validation failed", request.getRequestURI(), fields));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException e, HttpServletRequest request) {
+        return ResponseEntity.status(403)
+                .body(ApiError.of(403, "FORBIDDEN", "You do not have access to this resource", request.getRequestURI()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(Exception e, HttpServletRequest request) {
+        log.error("Unhandled error on {}", request.getRequestURI(), e);
+        return ResponseEntity.status(500)
+                .body(ApiError.of(500, "INTERNAL_ERROR", "Something went wrong", request.getRequestURI()));
+    }
+}
