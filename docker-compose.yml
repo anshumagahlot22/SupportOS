@@ -71,6 +71,43 @@ services:
       timeout: 10s
       retries: 20
 
+  auth-service:
+    <<: *java-service
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        MODULE: auth-service
+    environment:
+      DB_HOST: postgres
+
+  ticket-service:
+    <<: *java-service
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        MODULE: ticket-service
+    environment:
+      DB_HOST: postgres
+
+  gateway:
+    profiles: ["app"]
+    restart: unless-stopped
+    env_file: .env
+    build:
+      context: .
+      args:
+        MODULE: gateway
+    environment:
+      AUTH_SERVICE_URI: http://auth-service:8081
+      TICKET_SERVICE_URI: http://ticket-service:8082
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+      - ticket-service
+
 volumes:
   pgdata:
   redisdata:
