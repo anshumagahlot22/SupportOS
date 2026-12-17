@@ -128,6 +128,22 @@ class TicketApiIntegrationTest {
         mvc.perform(get("/api/tickets")).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void clientMistakesReturn4xxNot500() throws Exception {
+        String ticketId = json(createTicket(customer)).at("/ticket/id").asText();
+
+        mvc.perform(patch("/api/tickets/{id}", ticketId).header("Authorization", bearer(agent)))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+        mvc.perform(get("/api/tickets/not-a-uuid").header("Authorization", bearer(agent)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+        mvc.perform(patch("/api/tickets/{id}/status", ticketId).header("Authorization", bearer(agent))
+                        .contentType(MediaType.APPLICATION_JSON).content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
     private ResultActions createTicket(AuthenticatedUser who) throws Exception {
         return mvc.perform(post("/api/tickets").header("Authorization", bearer(who))
                 .contentType(MediaType.APPLICATION_JSON)
