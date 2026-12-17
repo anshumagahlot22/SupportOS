@@ -1,0 +1,34 @@
+# Build output
+target/
+build/
+dist/
+out/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Env and secrets
+.env
+*.env.local
+
+# Node / Angular
+node_modules/
+.angular/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
