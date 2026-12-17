@@ -1,0 +1,21 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+
+supportos:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: 15m
+  gateway:
+    auth-service-uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+    ticket-service-uri: ${TICKET_SERVICE_URI:http://localhost:8082}
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
