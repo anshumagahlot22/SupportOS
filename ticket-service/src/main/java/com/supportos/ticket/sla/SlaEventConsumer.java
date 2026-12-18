@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.supportos.common.events.TicketEvent;
 import com.supportos.common.events.Topics;
 import com.supportos.ticket.domain.TicketPriority;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,20 +27,24 @@ public class SlaEventConsumer {
     private final ProcessedEvents processed;
     private final SlaTimerStore timers;
     private final SlaProperties props;
+    /** Dedupe is per consumer group: two groups each get their own copy of every event. */
+    private final String consumerGroup;
 
     public SlaEventConsumer(ObjectMapper mapper, ProcessedEvents processed, SlaTimerStore timers,
-                            SlaProperties props) {
+                            SlaProperties props,
+                            @Value("${supportos.sla.consumer-group:" + CONSUMER + "}") String consumerGroup) {
         this.mapper = mapper;
         this.processed = processed;
         this.timers = timers;
         this.props = props;
+        this.consumerGroup = consumerGroup;
     }
 
     @KafkaListener(topics = Topics.TICKET_EVENTS, groupId = "${supportos.sla.consumer-group:" + CONSUMER + "}")
     @Transactional
     public void onEvent(String payload) throws JsonProcessingException {
         TicketEvent event = mapper.readValue(payload, TicketEvent.class);
-        if (!processed.markFirstSeen(event.eventId(), CONSUMER)) {
+        if (!processed.markFirstSeen(event.eventId(), consumerGroup)) {
             return;
         }
         switch (event.type()) {
