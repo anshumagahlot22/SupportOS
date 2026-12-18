@@ -14,7 +14,7 @@ import org.springframework.web.ErrorResponseException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
-import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -70,7 +70,7 @@ public class BaseExceptionHandler {
      * their status instead of falling into the 500 handler below.
      */
     @ExceptionHandler({HttpRequestMethodNotSupportedException.class, HttpMediaTypeNotSupportedException.class,
-            HttpMediaTypeNotAcceptableException.class, MissingServletRequestParameterException.class,
+            HttpMediaTypeNotAcceptableException.class, ServletRequestBindingException.class,
             NoResourceFoundException.class, ErrorResponseException.class})
     public ResponseEntity<ApiError> handleFrameworkError(Exception e, HttpServletRequest request) {
         int status = ((ErrorResponse) e).getStatusCode().value();

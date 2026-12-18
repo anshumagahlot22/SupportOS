@@ -56,6 +56,7 @@ class GatewayRoutingTest {
         String uri = "http://localhost:" + downstream.getAddress().getPort();
         registry.add("supportos.gateway.auth-service-uri", () -> uri);
         registry.add("supportos.gateway.ticket-service-uri", () -> uri);
+        registry.add("supportos.gateway.tools-service-uri", () -> uri);
     }
 
     @AfterAll
@@ -120,6 +121,25 @@ class GatewayRoutingTest {
                 .expectStatus().isUnauthorized();
 
         assertThat(hits.get()).isZero();
+    }
+
+    @Test
+    void toolsRouteNeedsTokenAndIsForwarded() {
+        client.get().uri("/api/tools/orders/ORD-1001").exchange().expectStatus().isUnauthorized();
+        assertThat(hits.get()).isZero();
+
+        AuthenticatedUser agent = new AuthenticatedUser(UUID.randomUUID(), "agent@example.com", Role.AGENT);
+        client.get().uri("/api/tools/orders/ORD-1001")
+                .header("Authorization", "Bearer " + jwtService.issueAccessToken(agent))
+                .exchange()
+                .expectStatus().isOk();
+        assertThat(hits.get()).isEqualTo(1);
+    }
+
+    @Test
+    void webSocketHandshakePathIsPublicAtTheEdge() {
+        client.get().uri("/ws").exchange().expectStatus().isOk();
+        assertThat(hits.get()).isEqualTo(1);
     }
 
     @Test

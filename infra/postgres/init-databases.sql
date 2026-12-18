@@ -3,6 +3,7 @@
 CREATE DATABASE auth_db;
 CREATE DATABASE ticket_db;
 CREATE DATABASE ai_db;
+CREATE DATABASE tools_db;
 
 \connect ai_db
 CREATE EXTENSION IF NOT EXISTS vector;

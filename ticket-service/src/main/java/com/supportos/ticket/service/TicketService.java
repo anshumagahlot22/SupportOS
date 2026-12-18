@@ -1,5 +1,7 @@
 package com.supportos.ticket.service;
 
+import com.supportos.common.events.TicketEvent;
+import com.supportos.common.events.TicketEventType;
 import com.supportos.common.security.AuthenticatedUser;
 import com.supportos.common.security.Role;
 import com.supportos.common.web.ApiException;
@@ -19,6 +21,8 @@ import com.supportos.ticket.domain.TicketRepository;
 import com.supportos.ticket.domain.TicketStatus;
 import com.supportos.ticket.domain.TicketStatusChange;
 import com.supportos.ticket.domain.TicketStatusChangeRepository;
+import com.supportos.ticket.outbox.OutboxWriter;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -37,14 +41,19 @@ public class TicketService {
     private final ConversationRepository conversations;
     private final MessageRepository messages;
     private final TicketStatusChangeRepository history;
+    private final OutboxWriter outbox;
+    private final ApplicationEventPublisher appEvents;
     private final Clock clock = Clock.systemUTC();
 
     public TicketService(TicketRepository tickets, ConversationRepository conversations, MessageRepository messages,
-                         TicketStatusChangeRepository history) {
+                         TicketStatusChangeRepository history, OutboxWriter outbox,
+                         ApplicationEventPublisher appEvents) {
         this.tickets = tickets;
         this.conversations = conversations;
         this.messages = messages;
         this.history = history;
+        this.outbox = outbox;
+        this.appEvents = appEvents;
     }
 
     @Transactional
@@ -58,7 +67,12 @@ public class TicketService {
         history.save(new TicketStatusChange(ticket.getId(), null, TicketStatus.OPEN, user.userId(), now));
 
         Conversation conversation = conversations.save(new Conversation(ticket, now));
-        messages.save(new Message(conversation, SenderType.CUSTOMER, user.userId(), req.message().trim(), now));
+        Message first = messages.save(
+                new Message(conversation, SenderType.CUSTOMER, user.userId(), req.message().trim(), now));
+        outbox.append(event(TicketEventType.TICKET_CREATED, ticket, user, now)
+                .conversation(conversation.getId())
+                .message(first.getId())
+                .build());
         return new TicketCreatedResponse(TicketResponse.from(ticket), conversation.getId());
     }
 
@@ -90,6 +104,7 @@ public class TicketService {
         TicketStatus previous = ticket.changeStatus(next, now);
         if (previous != next) {
             history.save(new TicketStatusChange(ticket.getId(), previous, next, user.userId(), now));
+            outbox.append(event(TicketEventType.STATUS_CHANGED, ticket, user, now).detail(previous.name()).build());
         }
         if (next == TicketStatus.CLOSED) {
             conversations.findByTicketIdOrderByStartedAtAsc(ticketId).forEach(c -> c.end(now));
@@ -130,10 +145,42 @@ public class TicketService {
         }
         Instant now = clock.instant();
         SenderType sender = user.isStaff() ? SenderType.AGENT : SenderType.CUSTOMER;
+        Ticket ticket = conversation.getTicket();
         if (sender == SenderType.AGENT) {
-            conversation.getTicket().recordStaffReply(now);
+            ticket.recordStaffReply(now);
         }
-        return MessageResponse.from(messages.save(new Message(conversation, sender, user.userId(), content.trim(), now)));
+        Message message = messages.save(new Message(conversation, sender, user.userId(), content.trim(), now));
+        TicketEventType type = sender == SenderType.AGENT ? TicketEventType.AGENT_REPLIED : TicketEventType.MESSAGE_POSTED;
+        outbox.append(event(type, ticket, user, now)
+                .conversation(conversation.getId())
+                .message(message.getId())
+                .detail(sender.name())
+                .build());
+
+        MessageResponse response = MessageResponse.from(message);
+        // Delivered to WebSocket subscribers only after this transaction commits.
+        appEvents.publishEvent(new ChatMessagePosted(response));
+        return response;
+    }
+
+    /** True when the user may read this conversation; used to authorise WebSocket subscriptions. */
+    @Transactional(readOnly = true)
+    public boolean canView(AuthenticatedUser user, UUID conversationId) {
+        try {
+            loadVisibleConversation(user, conversationId);
+            return true;
+        } catch (ApiException e) {
+            return false;
+        }
+    }
+
+    private static TicketEvent.Builder event(TicketEventType type, Ticket ticket, AuthenticatedUser actor,
+                                             Instant now) {
+        return TicketEvent.of(type, ticket.getId(), now)
+                .customer(ticket.getCustomerId())
+                .actor(actor.userId())
+                .status(ticket.getStatus().name())
+                .priority(ticket.getPriority().name());
     }
 
     /**
