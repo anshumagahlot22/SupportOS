@@ -83,6 +83,11 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/actuator/health")) {
             return true;
         }
+        // Browsers cannot send headers on a WebSocket handshake; ticket-service checks the
+        // JWT in the STOMP CONNECT frame instead.
+        if (request.getMethod() == HttpMethod.GET && (path.equals("/ws") || path.startsWith("/ws/"))) {
+            return true;
+        }
         return request.getMethod() == HttpMethod.POST && PUBLIC_POST_PATHS.contains(path);
     }
 

@@ -11,6 +11,7 @@ public record GatewayProperties(Jwt jwt, Routes gateway) {
     public record Jwt(String secret, Duration accessTokenTtl) {
     }
 
-    public record Routes(String authServiceUri, String ticketServiceUri, List<String> allowedOrigins) {
+    public record Routes(String authServiceUri, String ticketServiceUri, String toolsServiceUri,
+                         List<String> allowedOrigins) {
     }
 }

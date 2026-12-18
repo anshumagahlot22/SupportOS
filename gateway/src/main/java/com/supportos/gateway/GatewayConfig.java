@@ -25,9 +25,13 @@ public class GatewayConfig {
     RouteLocator routes(RouteLocatorBuilder builder, GatewayProperties props) {
         String auth = props.gateway().authServiceUri();
         String ticket = props.gateway().ticketServiceUri();
+        String tools = props.gateway().toolsServiceUri();
         return builder.routes()
                 .route("auth-service", r -> r.path("/api/auth/**", "/api/admin/users/**").uri(auth))
                 .route("ticket-service", r -> r.path("/api/tickets/**", "/api/conversations/**").uri(ticket))
+                // WebSocket upgrade requests on an http:// route are proxied as ws:// by the gateway.
+                .route("ticket-chat", r -> r.path("/ws/**").uri(ticket))
+                .route("tools-api", r -> r.path("/api/tools/**").uri(tools))
                 .build();
     }
 
@@ -37,7 +41,7 @@ public class GatewayConfig {
         cors.setAllowedOrigins(props.gateway().allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE,
-                CorrelationIdFilter.HEADER));
+                CorrelationIdFilter.HEADER, "Idempotency-Key"));
         cors.setExposedHeaders(List.of(CorrelationIdFilter.HEADER));
         cors.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
