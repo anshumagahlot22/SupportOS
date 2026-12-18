@@ -90,6 +90,19 @@ services:
         MODULE: ticket-service
     environment:
       DB_HOST: postgres
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+  tools-api:
+    <<: *java-service
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        MODULE: tools-api
+    environment:
+      DB_HOST: postgres
+      REDIS_HOST: redis
 
   gateway:
     profiles: ["app"]
@@ -102,11 +115,13 @@ services:
     environment:
       AUTH_SERVICE_URI: http://auth-service:8081
       TICKET_SERVICE_URI: http://ticket-service:8082
+      TOOLS_SERVICE_URI: http://tools-api:8083
     ports:
       - "8080:8080"
     depends_on:
       - auth-service
       - ticket-service
+      - tools-api
 
 volumes:
   pgdata:

@@ -6,6 +6,7 @@ COPY pom.xml .
 COPY common/pom.xml common/
 COPY auth-service/pom.xml auth-service/
 COPY ticket-service/pom.xml ticket-service/
+COPY tools-api/pom.xml tools-api/
 COPY gateway/pom.xml gateway/
 RUN mvn -B -q -pl ${MODULE} -am dependency:go-offline -DskipTests || true
 COPY . .
