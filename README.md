@@ -9,7 +9,7 @@ Angular (widget, agent console, admin)
               |
         gateway :8080   -- routing, edge JWT check, CORS, correlation id
          /          \
-auth-service :8081   ticket-service :8082   tools-api :8083   (ai-service, FastAPI, coming next)
+auth-service :8081   ticket-service :8082   tools-api :8083   ai-service :8090 (FastAPI)
      |                 |      |    \            |
   auth_db         ticket_db  Redis  Kafka     tools_db           ai_db (pgvector)
                   (outbox)   (SLA)  ticket.events (+ .DLT)
@@ -23,6 +23,7 @@ Live chat goes over STOMP on `/ws` through the gateway. Every ticket change is w
 | `auth-service` | Customer sign-up, staff accounts, login, rotating refresh tokens |
 | `ticket-service` | Tickets with a status state machine, conversations and messages, STOMP live chat, transactional outbox to Kafka, SLA timers |
 | `tools-api` | Actions the AI agent can take (order lookup, refunds), with idempotency keys and an audit log |
+| `ai-service` | Python/FastAPI RAG: ingests knowledge-base docs into pgvector, hybrid search, re-ranking, answers with citations and a confidence score |
 | `gateway` | Spring Cloud Gateway: routes, rejects bad tokens at the edge, strips spoofed identity headers |
 
 ## Stack
@@ -40,7 +41,7 @@ Prerequisites: Java 21, Maven 3.9, Docker.
 ```bash
 cp .env.example .env          # then set JWT_SECRET, ADMIN_PASSWORD, POSTGRES_PASSWORD
 docker compose up -d           # Postgres, Redis, Kafka
-docker compose --profile app up -d --build   # gateway, auth-service, ticket-service, tools-api
+docker compose --profile app up -d --build   # gateway, auth-service, ticket-service, tools-api, ai-service
 ```
 
 If your Postgres volume was created before `tools-api` existed, create its database once: `docker compose exec postgres psql -U supportos -d postgres -c "CREATE DATABASE tools_db"` (or `docker compose down -v` to start fresh).
@@ -49,7 +50,7 @@ Or run the services from your IDE against the infrastructure containers (export 
 
 ### LLM provider
 
-Set `LLM_PROVIDER=groq` and `GROQ_API_KEY` in `.env` (free key from the Groq console), or `LLM_PROVIDER=ollama` to use a local Ollama model.
+Set `GROQ_API_KEY` in `.env` (free key from the Groq console) and keep `LLM_PROVIDER=groq`. If Groq fails, the service tries Ollama on `OLLAMA_BASE_URL`. Use `LLM_PROVIDER=ollama` to stay fully local. Embeddings come from Ollama (`ollama pull nomic-embed-text`); `EMBEDDING_PROVIDER=hash` works offline but only matches words, not meaning.
 
 ## Try it
 
@@ -93,6 +94,29 @@ curl -s localhost:8080/api/tools/orders/ORD-1001/refunds -H "Authorization: Bear
   -H 'Idempotency-Key: 7f9c2e' -H 'Content-Type: application/json' -d '{"amount":500.00,"reason":"Damaged item"}'
 ```
 
+## AI service (RAG)
+
+```bash
+cd ai-service && pip install -r requirements-dev.txt
+python -m app.cli ingest data/kb          # index the sample help-centre docs (reads .env values from the environment)
+uvicorn app.main:app --port 8090
+```
+
+How an answer is made:
+
+1. **Ingest:** Markdown is split into ~800-character chunks that never cross a heading (120-character overlap), embedded, and stored in `kb_chunks` with an HNSW index. Re-ingesting a changed document swaps all its chunks in one transaction; unchanged content is skipped by hash.
+2. **Retrieve:** vector search (cosine) and Postgres full-text search run side by side, and their rankings are merged with Reciprocal Rank Fusion.
+3. **Re-rank:** the LLM grades the top 20 candidates in one call (falls back to a lexical scorer), and the best 5 go into the prompt.
+4. **Answer:** the model must cite sources as `[1]`, `[2]`. Citations to sources that don't exist are removed. If nothing relevant is found, or the model says the sources don't cover it, the answer is handed to a human.
+5. **Confidence:** a 0 to 1 score from re-rank relevance, citation coverage and how clearly the best source wins. Below `CONFIDENCE_THRESHOLD` (0.55) the answer is flagged `needsHuman`.
+
+If every LLM is down, the service returns the best matching passage word for word (`mode: extractive`) and flags it for a human.
+
+```bash
+curl -s localhost:8080/api/ai/answer -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"question":"When does my UPI refund arrive?"}'
+```
+
 ## API (so far)
 
 | Method | Path | Who |
@@ -109,9 +133,14 @@ curl -s localhost:8080/api/tools/orders/ORD-1001/refunds -H "Authorization: Bear
 | POST | `/api/tools/orders/{number}/refunds` | agent, admin |
 | POST | `/api/tools/orders` | admin |
 | GET | `/api/tools/audit` | admin |
+| POST | `/api/ai/answer` | any signed-in user |
+| POST | `/api/ai/search` | agent, admin |
+| GET | `/api/ai/kb/documents` | agent, admin |
+| POST, DELETE | `/api/ai/kb/documents`, `/api/ai/kb/documents/upload` | admin |
 
 ## Tests
 
 ```bash
-mvn verify   # needs Docker for Testcontainers
+mvn verify                                  # Java services, needs Docker for Testcontainers
+cd ai-service && python -m pytest           # AI service, also uses Testcontainers
 ```
