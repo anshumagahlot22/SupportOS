@@ -13,6 +13,7 @@ supportos:
     auth-service-uri: ${AUTH_SERVICE_URI:http://localhost:8081}
     ticket-service-uri: ${TICKET_SERVICE_URI:http://localhost:8082}
     tools-service-uri: ${TOOLS_SERVICE_URI:http://localhost:8083}
+    ai-service-uri: ${AI_SERVICE_URI:http://localhost:8090}
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200}
 
 management:

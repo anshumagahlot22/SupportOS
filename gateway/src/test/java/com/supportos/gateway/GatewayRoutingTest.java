@@ -57,6 +57,7 @@ class GatewayRoutingTest {
         registry.add("supportos.gateway.auth-service-uri", () -> uri);
         registry.add("supportos.gateway.ticket-service-uri", () -> uri);
         registry.add("supportos.gateway.tools-service-uri", () -> uri);
+        registry.add("supportos.gateway.ai-service-uri", () -> uri);
     }
 
     @AfterAll
@@ -131,6 +132,19 @@ class GatewayRoutingTest {
         AuthenticatedUser agent = new AuthenticatedUser(UUID.randomUUID(), "agent@example.com", Role.AGENT);
         client.get().uri("/api/tools/orders/ORD-1001")
                 .header("Authorization", "Bearer " + jwtService.issueAccessToken(agent))
+                .exchange()
+                .expectStatus().isOk();
+        assertThat(hits.get()).isEqualTo(1);
+    }
+
+    @Test
+    void aiRouteNeedsTokenAndIsForwarded() {
+        client.post().uri("/api/ai/answer").exchange().expectStatus().isUnauthorized();
+        assertThat(hits.get()).isZero();
+
+        AuthenticatedUser customer = new AuthenticatedUser(UUID.randomUUID(), "priya@example.com", Role.CUSTOMER);
+        client.post().uri("/api/ai/answer")
+                .header("Authorization", "Bearer " + jwtService.issueAccessToken(customer))
                 .exchange()
                 .expectStatus().isOk();
         assertThat(hits.get()).isEqualTo(1);

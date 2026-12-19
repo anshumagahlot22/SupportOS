@@ -1,0 +1,59 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.api.routes import router
+from app.config import Settings, get_settings
+from app.db import create_pool, migrate
+from app.errors import install_error_handlers
+from app.kb.embeddings import create_embedder
+from app.kb.ingest import IngestService
+from app.kb.repository import KnowledgeBaseRepository
+from app.llm.client import create_chat
+from app.rag.answer import AnswerService
+from app.search.hybrid import HybridSearcher
+from app.search.rerank import LexicalReranker, LlmReranker
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+
+def wire(app: FastAPI, settings: Settings) -> None:
+    pool = create_pool(settings)
+    migrate(pool, settings)
+    embedder = create_embedder(settings)
+    chat = create_chat(settings)
+    repo = KnowledgeBaseRepository(pool)
+    searcher = HybridSearcher(pool, embedder)
+    reranker = LlmReranker(chat) if settings.reranker == "llm" else LexicalReranker()
+    s = app.state
+    s.settings, s.pool, s.repo, s.searcher, s.reranker, s.chat = settings, pool, repo, searcher, reranker, chat
+    s.ingest = IngestService(repo, embedder, settings)
+    s.answers = AnswerService(searcher, reranker, chat, settings)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        wire(app, settings or get_settings())
+        yield
+        app.state.pool.close()
+
+    app = FastAPI(title="SupportOS AI service", lifespan=lifespan)
+    install_error_handlers(app)
+    app.include_router(router)
+
+    @app.get("/health")
+    def health(request: Request):
+        try:
+            with request.app.state.pool.connection() as conn:
+                conn.execute("SELECT 1")
+            return {"status": "UP"}
+        except Exception:
+            return JSONResponse({"status": "DOWN"}, status_code=503)
+
+    return app
+
+
+app = create_app()

@@ -12,6 +12,6 @@ public record GatewayProperties(Jwt jwt, Routes gateway) {
     }
 
     public record Routes(String authServiceUri, String ticketServiceUri, String toolsServiceUri,
-                         List<String> allowedOrigins) {
+                         String aiServiceUri, List<String> allowedOrigins) {
     }
 }
