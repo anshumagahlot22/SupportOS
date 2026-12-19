@@ -104,6 +104,24 @@ services:
       DB_HOST: postgres
       REDIS_HOST: redis
 
+  ai-service:
+    profiles: ["app"]
+    restart: unless-stopped
+    env_file: .env
+    build:
+      context: ./ai-service
+    environment:
+      DB_HOST: postgres
+      # Ollama running on your machine (not in Compose)
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_FROM_DOCKER:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   gateway:
     profiles: ["app"]
     restart: unless-stopped
@@ -116,12 +134,14 @@ services:
       AUTH_SERVICE_URI: http://auth-service:8081
       TICKET_SERVICE_URI: http://ticket-service:8082
       TOOLS_SERVICE_URI: http://tools-api:8083
+      AI_SERVICE_URI: http://ai-service:8090
     ports:
       - "8080:8080"
     depends_on:
       - auth-service
       - ticket-service
       - tools-api
+      - ai-service
 
 volumes:
   pgdata:
