@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
 
-from app.api.schemas import (AnswerIn, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
+from app.api.schemas import (AgentAction, AgentChatIn, AgentChatOut, AnswerIn, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
                              SearchHit, SearchIn)
 from app.errors import ApiException
 from app.kb.repository import DocumentRow
@@ -73,14 +73,36 @@ def search(body: SearchIn, request: Request, _: CurrentUser = Depends(require_ro
                       rrf_score=round(c.rrf_score, 5), relevance=c.relevance) for c in ranked]
 
 
+def _citations(citations) -> list[CitationOut]:
+    return [CitationOut(marker=c.marker, chunk_id=c.candidate.chunk_id, document_id=c.candidate.document_id,
+                        title=c.candidate.title, heading=c.candidate.heading,
+                        snippet=_snippet(c.candidate.content), relevance=c.candidate.relevance)
+            for c in citations]
+
+
 @router.post("/answer", response_model=AnswerOut, response_model_by_alias=True)
 def answer(body: AnswerIn, request: Request, _: CurrentUser = Depends(current_user)):
     result = request.app.state.answers.answer(body.question)
     return AnswerOut(
         answer=result.answer,
-        citations=[CitationOut(marker=c.marker, chunk_id=c.candidate.chunk_id, document_id=c.candidate.document_id,
-                               title=c.candidate.title, heading=c.candidate.heading,
-                               snippet=_snippet(c.candidate.content), relevance=c.candidate.relevance)
-                   for c in result.citations],
+        citations=_citations(result.citations),
         confidence=result.confidence, needs_human=result.needs_human, mode=result.mode,
         provider=result.provider, latency_ms=result.latency_ms, signals=result.signals)
+
+
+@router.post("/agent/chat", response_model=AgentChatOut, response_model_by_alias=True)
+def agent_chat(body: AgentChatIn, request: Request, user: CurrentUser = Depends(current_user)):
+    """One customer message through the agent graph. Refunds run as the agent's own identity."""
+    state = request.app.state.agent.run(
+        body.message, str(user.user_id), is_staff=user.role in (Role.AGENT, Role.ADMIN),
+        conversation_id=body.conversation_id or "", message_id=body.message_id or "")
+    c = state.get("classification")
+    return AgentChatOut(
+        reply=state["reply"], intent=c.intent if c else "other", sentiment=c.sentiment if c else "neutral",
+        classified_by=c.source if c else "none", needs_human=state.get("needs_human", False),
+        escalation_reason=state.get("escalation_reason"),
+        actions=[AgentAction(tool=a["tool"], status=a["status"],
+                             detail={k: v for k, v in a.items() if k not in ("tool", "status")})
+                 for a in state.get("actions", [])],
+        citations=_citations(state.get("citations", [])), confidence=state.get("confidence"),
+        trace=state.get("trace", []))
