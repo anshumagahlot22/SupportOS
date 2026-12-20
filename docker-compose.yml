@@ -112,6 +112,7 @@ services:
       context: ./ai-service
     environment:
       DB_HOST: postgres
+      TOOLS_API_URL: http://tools-api:8083
       # Ollama running on your machine (not in Compose)
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_FROM_DOCKER:-http://host.docker.internal:11434}
     extra_hosts:
@@ -121,6 +122,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      tools-api:
+        condition: service_started
 
   gateway:
     profiles: ["app"]
