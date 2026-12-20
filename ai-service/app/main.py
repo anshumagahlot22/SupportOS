@@ -4,6 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.agent.classifier import IntentClassifier
+from app.agent.graph import SupportAgent
+from app.agent.tools import ToolsApiClient
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import create_pool, migrate
@@ -31,6 +34,8 @@ def wire(app: FastAPI, settings: Settings) -> None:
     s.settings, s.pool, s.repo, s.searcher, s.reranker, s.chat = settings, pool, repo, searcher, reranker, chat
     s.ingest = IngestService(repo, embedder, settings)
     s.answers = AnswerService(searcher, reranker, chat, settings)
+    s.tools = ToolsApiClient(settings)
+    s.agent = SupportAgent(IntentClassifier(chat), s.tools, s.answers, settings)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

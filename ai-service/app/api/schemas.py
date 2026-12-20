@@ -69,3 +69,29 @@ class AnswerOut(CamelModel):
     provider: str | None
     latency_ms: int
     signals: dict
+
+
+class AgentChatIn(CamelModel):
+    message: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, max_length=100)
+    message_id: str | None = Field(default=None, max_length=100,
+                                   description="Send the same id when retrying a message, so a refund is never paid twice")
+
+
+class AgentAction(CamelModel):
+    tool: str
+    status: str
+    detail: dict
+
+
+class AgentChatOut(CamelModel):
+    reply: str
+    intent: str
+    sentiment: str
+    classified_by: str
+    needs_human: bool
+    escalation_reason: str | None
+    actions: list[AgentAction]
+    citations: list[CitationOut]
+    confidence: float | None
+    trace: list[str]
