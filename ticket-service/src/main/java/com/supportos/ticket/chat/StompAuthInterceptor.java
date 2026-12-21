@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public class StompAuthInterceptor implements ChannelInterceptor {
 
     static final String CONVERSATION_TOPIC = "/topic/conversations/";
-    private static final Pattern CONVERSATION = Pattern.compile("^/topic/conversations/([0-9a-fA-F-]{36})$");
+    private static final Pattern CONVERSATION = Pattern.compile("^/topic/conversations/([0-9a-fA-F-]{36})(/ai)?$");
     private static final Pattern SEND = Pattern.compile("^/app/conversations/([0-9a-fA-F-]{36})/send$");
     private static final String ERRORS_QUEUE = "/user/queue/errors";
     private static final String BEARER = "Bearer ";

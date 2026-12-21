@@ -38,6 +38,11 @@ supportos:
     access-token-ttl: 15m
   chat:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200}
+  ai:
+    enabled: ${AI_REPLIES_ENABLED:false}
+    base-url: ${AI_SERVICE_URI:http://localhost:8090}
+    event-timeout: 20s
+    connect-retries: 2
   sla:
     scan-interval: 5s
     first-response:
@@ -50,6 +55,19 @@ supportos:
       HIGH: 8h
       MEDIUM: 24h
       LOW: 72h
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      aiService:
+        # Open after half of the last 10 calls failed (at least 5 calls), stay open 30s, then let 3 test calls through
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
 
 management:
   endpoints:
