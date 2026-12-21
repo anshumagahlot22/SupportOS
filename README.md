@@ -134,6 +134,15 @@ classify ─► answer from the knowledge base (RAG) ─────────
 - Policy: customers only see their own orders (someone else's order looks like "not found"), refunds only after delivery, never above what is left on the order, and anything above `AGENT_AUTO_REFUND_LIMIT` (₹2,000) goes to a human.
 - Refunds call tools-api as the agent's own identity (role AGENT), so the audit log shows the agent did it. The idempotency key comes from the conversation, message, order and amount: send the same `messageId` when retrying and the refund is replayed, not paid twice.
 - A step limit (`AGENT_MAX_STEPS`) stops a runaway graph and hands the chat to a human.
+- **Human approval:** a refund above the limit pauses the graph with LangGraph `interrupt()`. Staff see it at `GET /api/ai/agent/approvals` and decide with `POST /api/ai/agent/approvals/{id}` (`{"approved": true}`); the graph resumes where it stopped and runs the refund under the approver's own token, so tools-api applies their limit and audits their name. Two people pressing Approve at once: only one wins (`409 ALREADY_DECIDED`).
+- **Saved conversations:** graph state is checkpointed in Redis per conversation (`thread_id` = user + conversation id), with a 7-day TTL, so "refund the rest of it" works as a follow-up and a paused approval survives a restart. This needs Redis 8 (it ships the JSON and search modules), which Compose now uses.
+- **Streaming:** `POST /api/ai/agent/stream` returns the same result as server-sent events: a `step` event per graph node, then `reply`, then `done`.
+
+## Live chat with the AI agent
+
+When a customer opens a ticket or writes in the chat, ticket-service calls the agent stream with Spring WebClient after the message is committed, shows each step on `/topic/conversations/{id}/ai` as a typing indicator, and posts the agent's reply into the conversation as an `AI` message. It calls the agent as that customer (a short-lived token), so the agent only sees that customer's orders.
+
+A Resilience4j circuit breaker guards the call: after half of the last 10 calls fail it stops calling for 30 seconds. On any failure, or while the breaker is open, the customer gets a `SYSTEM` message saying a support agent will reply. Turn the bridge on with `AI_REPLIES_ENABLED=true` (Compose does).
 
 ```bash
 curl -s localhost:8080/api/ai/agent/chat -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -156,7 +165,8 @@ curl -s localhost:8080/api/ai/agent/chat -H "Authorization: Bearer $TOKEN" -H 'C
 | POST | `/api/tools/orders/{number}/refunds` | agent, admin |
 | POST | `/api/tools/orders` | admin |
 | GET | `/api/tools/audit` | admin |
-| POST | `/api/ai/answer`, `/api/ai/agent/chat` | any signed-in user |
+| POST | `/api/ai/answer`, `/api/ai/agent/chat`, `/api/ai/agent/stream` | any signed-in user |
+| GET, POST | `/api/ai/agent/approvals`, `/api/ai/agent/approvals/{id}` | agent, admin |
 | POST | `/api/ai/search` | agent, admin |
 | GET | `/api/ai/kb/documents` | agent, admin |
 | POST, DELETE | `/api/ai/kb/documents`, `/api/ai/kb/documents/upload` | admin |

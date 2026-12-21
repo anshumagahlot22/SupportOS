@@ -6,6 +6,8 @@ import httpx
 import jwt
 import pytest
 
+from langgraph.checkpoint.memory import InMemorySaver
+
 from app.agent.classifier import IntentClassifier, classify_with_rules
 from app.agent.graph import SupportAgent
 from app.agent.tools import OrderInfo, RefundInfo, ToolError, ToolsApiClient
@@ -18,9 +20,9 @@ SOMEONE_ELSE = str(uuid.uuid4())
 class FakeTools:
     def __init__(self, fail_refunds: bool = False):
         self.orders = {
-            "ORD-1001": OrderInfo("ORD-1001", ME, "Wireless earbuds", Decimal("3499.00"), Decimal("0"), "DELIVERED"),
-            "ORD-1002": OrderInfo("ORD-1002", ME, "Running shoes", Decimal("4599.00"), Decimal("0"), "SHIPPED"),
-            "ORD-2001": OrderInfo("ORD-2001", SOMEONE_ELSE, "Phone", Decimal("19999.00"), Decimal("0"), "DELIVERED"),
+            "ORD-1001": OrderInfo("ORD-1001", ME, "Wireless earbuds", 349900, 0, "DELIVERED"),
+            "ORD-1002": OrderInfo("ORD-1002", ME, "Running shoes", 459900, 0, "SHIPPED"),
+            "ORD-2001": OrderInfo("ORD-2001", SOMEONE_ELSE, "Phone", 1999900, 0, "DELIVERED"),
         }
         self.refunds: dict[str, RefundInfo] = {}
         self.fail_refunds = fail_refunds
@@ -87,7 +89,7 @@ def test_amount_and_order_number_come_from_text_not_model():
                                "order_number": "ORD-9999", "amount": 1})
 
     c = IntentClassifier(LyingChat()).classify("Refund ₹1,250.50 on ord-1001 please")
-    assert (c.intent, c.source, c.order_number, c.amount) == ("refund_request", "llm", "ORD-1001", Decimal("1250.50"))
+    assert (c.intent, c.source, c.order_number, c.amount_paise) == ("refund_request", "llm", "ORD-1001", 125050)
 
 
 def test_classifier_falls_back_to_rules_on_bad_labels():
@@ -124,9 +126,10 @@ def test_small_refund_runs_and_a_retry_does_not_pay_twice(client, tools):
     assert len(tools.refunds) == 1
 
 
-def test_refund_over_auto_limit_goes_to_a_human(client, tools):
+def test_refund_over_auto_limit_pauses_for_a_human(client, tools):
     body = chat(client, "I want a full refund for ORD-1001")  # no amount -> whole order, ₹3,499
     assert body["needsHuman"] is True and body["escalationReason"] == "OVER_AUTO_LIMIT"
+    assert body["pendingApproval"]["amount"] == "3499.00" and body["trace"][-1] == "policy_check"
     assert "3,499.00" in body["reply"] and tools.refunds == {}
 
 
@@ -173,8 +176,9 @@ def test_tool_failure_escalates(client, tools):
 def test_step_limit_stops_a_runaway_graph(client):
     state = client.app.state
     small = state.settings.model_copy(update={"agent_max_steps": 2})
-    agent = SupportAgent(state.agent._classifier, FakeTools(), state.answers, small)
-    result = agent.run("Refund ₹200 for ORD-1001", ME)
+    agent = SupportAgent(state.agent._classifier, FakeTools(), state.answers, small,
+                         InMemorySaver(), state.approvals)
+    result = agent.run("Refund ₹200 for ORD-1001", ME, conversation_id="loop-test")
     assert result["escalation_reason"] == "STEP_LIMIT" and result["needs_human"] is True
 
 
@@ -203,7 +207,7 @@ def test_tools_api_client_sends_agent_token_and_idempotency_key(settings):
 
     client = ToolsApiClient(settings, transport=httpx.MockTransport(handler))
     order = client.get_order("ORD-1001")
-    assert order.refundable_amount == Decimal("2999.0")
+    assert order.refundable_amount == Decimal("2999.00")
     refund = client.create_refund("ORD-1001", Decimal("500.00"), "chat", "agent-key-1")
     assert refund.replayed is True
 
@@ -217,3 +221,15 @@ def test_tools_api_client_sends_agent_token_and_idempotency_key(settings):
     with pytest.raises(ToolError) as err:
         client.get_order("ORD-422")
     assert err.value.code == "ORDER_NOT_REFUNDABLE"
+
+
+def test_money_in_saved_state_survives_the_redis_round_trip(client, tools):
+    """Regression: the Redis checkpoint serializer stored Decimal("3499.00") and read it back as 0,
+    so a resumed refund would have paid ₹0. State now keeps money as integer paise."""
+    from app.agent.checkpoint import create_checkpointer
+    from app.agent.graph import SupportAgent
+    s = client.app.state
+    chat(client, "I want a full refund for ORD-1001", conversationId="c-money", messageId="m-1")
+    fresh = SupportAgent(s.agent._classifier, tools, s.answers, s.settings, create_checkpointer(s.settings), s.approvals)
+    values = fresh.graph.get_state({"configurable": {"thread_id": f"{ME}:c-money"}}).values
+    assert values["refund_paise"] == 349900 and values["order"].refundable_amount == Decimal("3499.00")

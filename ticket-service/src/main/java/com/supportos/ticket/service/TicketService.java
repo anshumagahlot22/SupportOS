@@ -73,6 +73,7 @@ public class TicketService {
                 .conversation(conversation.getId())
                 .message(first.getId())
                 .build());
+        appEvents.publishEvent(new ChatMessagePosted(MessageResponse.from(first)));
         return new TicketCreatedResponse(TicketResponse.from(ticket), conversation.getId());
     }
 
@@ -159,6 +160,36 @@ public class TicketService {
 
         MessageResponse response = MessageResponse.from(message);
         // Delivered to WebSocket subscribers only after this transaction commits.
+        appEvents.publishEvent(new ChatMessagePosted(response));
+        return response;
+    }
+
+    /**
+     * Posts a message from the AI assistant or the system (no human sender). Does nothing if the
+     * conversation has ended meanwhile. Does not count as a staff reply for the first-response SLA.
+     */
+    @Transactional
+    public MessageResponse postAutomatedMessage(UUID conversationId, SenderType sender, String content) {
+        if (sender != SenderType.AI && sender != SenderType.SYSTEM) {
+            throw new IllegalArgumentException("Automated messages come from AI or SYSTEM");
+        }
+        Conversation conversation = conversations.findById(conversationId)
+                .orElseThrow(() -> ApiException.notFound("Conversation not found"));
+        if (conversation.getStatus() != Conversation.Status.ACTIVE) {
+            return null;
+        }
+        Instant now = clock.instant();
+        Ticket ticket = conversation.getTicket();
+        Message message = messages.save(new Message(conversation, sender, null, content.trim(), now));
+        outbox.append(TicketEvent.of(TicketEventType.MESSAGE_POSTED, ticket.getId(), now)
+                .customer(ticket.getCustomerId())
+                .status(ticket.getStatus().name())
+                .priority(ticket.getPriority().name())
+                .conversation(conversationId)
+                .message(message.getId())
+                .detail(sender.name())
+                .build());
+        MessageResponse response = MessageResponse.from(message);
         appEvents.publishEvent(new ChatMessagePosted(response));
         return response;
     }
