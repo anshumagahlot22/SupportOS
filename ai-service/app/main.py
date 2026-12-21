@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.agent.approvals import ApprovalRepository
+from app.agent.checkpoint import create_checkpointer
 from app.agent.classifier import IntentClassifier
 from app.agent.graph import SupportAgent
 from app.agent.tools import ToolsApiClient
@@ -35,7 +37,9 @@ def wire(app: FastAPI, settings: Settings) -> None:
     s.ingest = IngestService(repo, embedder, settings)
     s.answers = AnswerService(searcher, reranker, chat, settings)
     s.tools = ToolsApiClient(settings)
-    s.agent = SupportAgent(IntentClassifier(chat), s.tools, s.answers, settings)
+    s.approvals = ApprovalRepository(pool)
+    s.agent = SupportAgent(IntentClassifier(chat), s.tools, s.answers, settings,
+                           create_checkpointer(settings), s.approvals)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

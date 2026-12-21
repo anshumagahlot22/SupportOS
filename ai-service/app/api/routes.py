@@ -1,9 +1,13 @@
+import json
 from pathlib import PurePath
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 
-from app.api.schemas import (AgentAction, AgentChatIn, AgentChatOut, AnswerIn, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
+from app.agent.tools import acting_as
+from app.api.schemas import (AgentAction, AgentChatIn, AgentChatOut, AnswerIn, ApprovalDecisionIn,
+                             ApprovalDecisionOut, ApprovalOut, PendingApproval, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
                              SearchHit, SearchIn)
 from app.errors import ApiException
 from app.kb.repository import DocumentRow
@@ -90,19 +94,92 @@ def answer(body: AnswerIn, request: Request, _: CurrentUser = Depends(current_us
         provider=result.provider, latency_ms=result.latency_ms, signals=result.signals)
 
 
+def _actions(state) -> list[AgentAction]:
+    return [AgentAction(tool=a["tool"], status=a["status"],
+                        detail={k: v for k, v in a.items() if k not in ("tool", "status")})
+            for a in state.get("actions") or []]
+
+
+def _agent_out(state, public_conversation_id: str) -> AgentChatOut:
+    c = state.get("classification")
+    pending = state.get("pending_approval")
+    return AgentChatOut(
+        conversation_id=public_conversation_id, reply=state.get("reply") or "",
+        intent=c.intent if c else "other", sentiment=c.sentiment if c else "neutral",
+        classified_by=c.source if c else "none", needs_human=bool(state.get("needs_human")),
+        escalation_reason=state.get("escalation_reason"), actions=_actions(state),
+        citations=_citations(state.get("citations") or []), confidence=state.get("confidence"),
+        trace=state.get("trace") or [],
+        pending_approval=PendingApproval(approval_id=pending["approvalId"], order_number=pending["orderNumber"],
+                                         amount=pending["amount"], reason=pending["reason"]) if pending else None)
+
+
+def _conversation(body: AgentChatIn, user: CurrentUser) -> tuple[str, str]:
+    """(public id, checkpoint thread id). The thread id is namespaced by user, so one customer can
+    never continue, or resume, another customer's conversation by guessing its id."""
+    public = body.conversation_id or str(uuid4())
+    return public, f"{user.user_id}:{public}"
+
+
 @router.post("/agent/chat", response_model=AgentChatOut, response_model_by_alias=True)
 def agent_chat(body: AgentChatIn, request: Request, user: CurrentUser = Depends(current_user)):
     """One customer message through the agent graph. Refunds run as the agent's own identity."""
+    public, thread = _conversation(body, user)
     state = request.app.state.agent.run(
         body.message, str(user.user_id), is_staff=user.role in (Role.AGENT, Role.ADMIN),
-        conversation_id=body.conversation_id or "", message_id=body.message_id or "")
-    c = state.get("classification")
-    return AgentChatOut(
-        reply=state["reply"], intent=c.intent if c else "other", sentiment=c.sentiment if c else "neutral",
-        classified_by=c.source if c else "none", needs_human=state.get("needs_human", False),
-        escalation_reason=state.get("escalation_reason"),
-        actions=[AgentAction(tool=a["tool"], status=a["status"],
-                             detail={k: v for k, v in a.items() if k not in ("tool", "status")})
-                 for a in state.get("actions", [])],
-        citations=_citations(state.get("citations", [])), confidence=state.get("confidence"),
-        trace=state.get("trace", []))
+        conversation_id=thread, message_id=body.message_id or "")
+    return _agent_out(state, public)
+
+
+@router.post("/agent/stream")
+def agent_stream(body: AgentChatIn, request: Request, user: CurrentUser = Depends(current_user)):
+    """Same as /agent/chat, as server-sent events: a `step` event per graph node, then `reply`."""
+    agent = request.app.state.agent
+    public, thread = _conversation(body, user)
+
+    def events():
+        for kind, payload in agent.stream(body.message, str(user.user_id),
+                                          is_staff=user.role in (Role.AGENT, Role.ADMIN),
+                                          conversation_id=thread,
+                                          message_id=body.message_id or ""):
+            if kind == "step":
+                yield f"event: step\ndata: {json.dumps(payload)}\n\n"
+            else:
+                yield f"event: reply\ndata: {_agent_out(payload, public).model_dump_json(by_alias=True)}\n\n"
+        yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _approval_out(a) -> ApprovalOut:
+    return ApprovalOut(id=a.id, conversation_id=a.conversation_id, customer_id=a.customer_id,
+                       order_number=a.order_number, amount=f"{a.amount:.2f}", reason=a.reason, status=a.status,
+                       requested_at=a.requested_at, decided_by=a.decided_by, decided_at=a.decided_at,
+                       note=a.note, refund_id=a.refund_id)
+
+
+@router.get("/agent/approvals", response_model=list[ApprovalOut], response_model_by_alias=True)
+def pending_approvals(request: Request, _: CurrentUser = Depends(require_roles(Role.AGENT, Role.ADMIN))):
+    return [_approval_out(a) for a in request.app.state.approvals.list_pending()]
+
+
+@router.post("/agent/approvals/{approval_id}", response_model=ApprovalDecisionOut, response_model_by_alias=True)
+def decide_approval(approval_id: UUID, body: ApprovalDecisionIn, request: Request,
+                    user: CurrentUser = Depends(require_roles(Role.AGENT, Role.ADMIN))):
+    state_ = request.app.state
+    decided = state_.approvals.decide(approval_id, body.approved, user.user_id, body.note)
+    if decided is None:
+        if state_.approvals.get(approval_id) is None:
+            raise ApiException(404, "NOT_FOUND", "Approval not found")
+        raise ApiException(409, "ALREADY_DECIDED", "Someone already decided this approval")
+    # The refund runs under the approver's own token: tools-api applies their limit and audits their name
+    with acting_as(request.headers["Authorization"][7:]):
+        result = state_.agent.resume(decided.conversation_id, body.approved, str(user.user_id), body.note)
+    refund = next((a for a in result.get("actions") or [] if a["tool"] == "create_refund"), None)
+    if body.approved:
+        ok = refund is not None and refund["status"] in ("ok", "replayed")
+        state_.approvals.record_outcome(decided.id, "EXECUTED" if ok else "FAILED",
+                                        refund.get("refundId") if ok else None)
+    return ApprovalDecisionOut(approval=_approval_out(state_.approvals.get(decided.id)),
+                               customer_reply=result.get("reply") or "", actions=_actions(result))

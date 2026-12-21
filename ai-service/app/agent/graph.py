@@ -5,8 +5,10 @@
        ├──► lookup_order ──► decide ──► reply_status ───────► END
        │                       │
        │                       └──► policy_check ──► execute ──► END
-       │                                   │  └──► deny ──────► END
-       │                                   └──► escalate ─────► END
+       │                                   ├──► deny ─────────► END
+       │                                   └──► await_approval ── (pause until a human decides)
+       │                                              ├──► execute ─► END
+       │                                              └──► END (rejected)
        └──► escalate (angry customer, asks for a person, tool failure)
 
 The model only classifies the message. Which tool runs, with which arguments, and whether
@@ -18,12 +20,18 @@ import logging
 from decimal import Decimal
 from typing import Any, TypedDict
 
+import uuid
+from collections.abc import Iterator
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
+from app.agent.approvals import ApprovalRepository, approval_id
 from app.agent.classifier import Classification, IntentClassifier
 from app.agent.policy import PolicyDecision, check_order_access, check_refund
-from app.agent.tools import OrderInfo, ToolError, Tools
+from app.agent.tools import OrderInfo, ToolError, Tools, to_paise, to_rupees
 from app.config import Settings
 from app.rag.answer import AnswerService
 
@@ -40,7 +48,7 @@ class AgentState(TypedDict, total=False):
     message_id: str
     classification: Classification
     order: OrderInfo | None
-    refund_amount: Decimal
+    refund_paise: int
     decision: PolicyDecision
     reply: str
     needs_human: bool
@@ -49,6 +57,8 @@ class AgentState(TypedDict, total=False):
     confidence: float | None
     actions: list[dict]
     trace: list[str]
+    last_order_number: str | None  # carried between messages, so "refund it" works as a follow-up
+    approval: dict | None
 
 
 def _visit(state: AgentState, node: str, **updates: Any) -> AgentState:
@@ -67,13 +77,15 @@ def refund_idempotency_key(state: AgentState, amount: Decimal) -> str:
 
 
 class SupportAgent:
-    def __init__(self, classifier: IntentClassifier, tools: Tools, answers: AnswerService, settings: Settings):
+    def __init__(self, classifier: IntentClassifier, tools: Tools, answers: AnswerService, settings: Settings,
+                 checkpointer: BaseCheckpointSaver, approvals: ApprovalRepository):
         self._classifier = classifier
         self._tools = tools
         self._answers = answers
         self._settings = settings
+        self._approvals = approvals
         self._auto_limit = Decimal(str(settings.agent_auto_refund_limit))
-        self.graph = self._build()
+        self.graph = self._build(checkpointer)
 
     # ---- nodes -------------------------------------------------------------------------
     def classify(self, state: AgentState) -> AgentState:
@@ -87,7 +99,7 @@ class SupportAgent:
                       escalation_reason="LOW_CONFIDENCE" if result.needs_human else None)
 
     def lookup_order(self, state: AgentState) -> AgentState:
-        number = state["classification"].order_number
+        number = state["classification"].order_number or state.get("last_order_number")
         if not number:
             return _visit(state, "lookup_order", order=None,
                           reply="Could you share your order number? It looks like ORD-1234 and is in your order email.")
@@ -101,7 +113,7 @@ class SupportAgent:
             return _visit(state, "lookup_order", order=None, decision=access,
                           reply=f"I couldn't find order {number} on your account. Please check the number.",
                           actions=_action(state, "get_order", "denied", orderNumber=number, code=access.code))
-        return _visit(state, "lookup_order", order=order,
+        return _visit(state, "lookup_order", order=order, last_order_number=number,
                       actions=_action(state, "get_order", "ok", orderNumber=number))
 
     def reply_status(self, state: AgentState) -> AgentState:
@@ -114,12 +126,13 @@ class SupportAgent:
 
     def policy_check(self, state: AgentState) -> AgentState:
         order = state["order"]
-        amount = (state["classification"].amount or order.refundable_amount).quantize(Decimal("0.01"))
+        asked = state["classification"].amount_paise
+        amount = to_rupees(asked) if asked is not None else order.refundable_amount
         decision = check_refund(order, amount, self._auto_limit)
-        return _visit(state, "policy_check", refund_amount=amount, decision=decision)
+        return _visit(state, "policy_check", refund_paise=to_paise(amount), decision=decision)
 
     def execute(self, state: AgentState) -> AgentState:
-        order, amount = state["order"], state["refund_amount"]
+        order, amount = state["order"], to_rupees(state["refund_paise"])
         key = refund_idempotency_key(state, amount)
         reason = f"Refund requested by customer in chat {state.get('conversation_id') or ''}".strip()
         try:
@@ -135,6 +148,25 @@ class SupportAgent:
                                       orderNumber=order.order_number, amount=str(refund.amount),
                                       refundId=refund.refund_id))
 
+    def await_approval(self, state: AgentState) -> AgentState:
+        order, amount = state["order"], to_rupees(state["refund_paise"])
+        conversation = state["conversation_id"]
+        approval = self._approvals.create_pending(
+            approval_id(conversation, state.get("message_id", ""), order.order_number, amount),
+            conversation, state["customer_id"], order.order_number, amount, state["decision"].code)
+        # Pauses the run here. The checkpointer saves the state; resume() continues from this line.
+        decision = interrupt({"approvalId": str(approval.id), "orderNumber": order.order_number,
+                              "amount": f"{amount:.2f}", "reason": state["decision"].code})
+        if decision.get("approved"):
+            return _visit(state, "await_approval", approval={"id": str(approval.id), "approved": True,
+                                                             "by": decision.get("by")})
+        note = (decision.get("note") or "").strip()
+        reply = f"A support agent reviewed your refund request for {order.order_number} and couldn't approve it."
+        if note:
+            reply += f" Their note: {note}"
+        return _visit(state, "await_approval", needs_human=False, reply=reply,
+                      approval={"id": str(approval.id), "approved": False, "by": decision.get("by")})
+
     def deny(self, state: AgentState) -> AgentState:
         return _visit(state, "deny", needs_human=False,
                       reply=f"I can't refund this order: {state['decision'].reason}.")
@@ -143,20 +175,14 @@ class SupportAgent:
         reason = state.get("escalation_reason")
         if not reason:
             c = state.get("classification")
-            decision = state.get("decision")
-            if decision is not None and decision.outcome == "needs_approval":
-                reason = decision.code
-            elif c is not None and c.intent == "human_request":
+            if c is not None and c.intent == "human_request":
                 reason = "CUSTOMER_ASKED"
             elif c is not None and c.sentiment == "angry":
                 reason = "ANGRY_CUSTOMER"
             else:
                 reason = "UNKNOWN"
         text = HANDOVER
-        if reason == "OVER_AUTO_LIMIT":
-            text = (f"A refund of ₹{state['refund_amount']:,.2f} needs a support agent's approval. "
-                    "I've passed it on with your order details.")
-        elif reason == "ANGRY_CUSTOMER":
+        if reason == "ANGRY_CUSTOMER":
             text = "I'm sorry about this. " + HANDOVER
         return _visit(state, "escalate", needs_human=True, escalation_reason=reason, reply=text)
 
@@ -180,32 +206,92 @@ class SupportAgent:
 
     @staticmethod
     def after_policy(state: AgentState) -> str:
-        return {"allow": "execute", "needs_approval": "escalate", "deny": "deny"}[state["decision"].outcome]
+        return {"allow": "execute", "needs_approval": "await_approval", "deny": "deny"}[state["decision"].outcome]
+
+    @staticmethod
+    def after_approval(state: AgentState) -> str:
+        return "execute" if state["approval"]["approved"] else END
 
     @staticmethod
     def after_execute(state: AgentState) -> str:
         return "escalate" if state.get("escalation_reason") else END
 
-    def _build(self):
+    def _build(self, checkpointer: BaseCheckpointSaver):
         g = StateGraph(AgentState)
-        for name in ("classify", "answer", "lookup_order", "reply_status", "policy_check", "execute", "deny", "escalate"):
+        for name in ("classify", "answer", "lookup_order", "reply_status", "policy_check", "await_approval",
+                     "execute", "deny", "escalate"):
             g.add_node(name, getattr(self, name))
         g.add_edge(START, "classify")
         g.add_conditional_edges("classify", self.after_classify, ["answer", "lookup_order", "escalate"])
         g.add_conditional_edges("lookup_order", self.after_lookup, ["policy_check", "reply_status", "escalate", END])
-        g.add_conditional_edges("policy_check", self.after_policy, ["execute", "escalate", "deny"])
+        g.add_conditional_edges("policy_check", self.after_policy, ["execute", "await_approval", "deny"])
+        g.add_conditional_edges("await_approval", self.after_approval, ["execute", END])
         g.add_conditional_edges("execute", self.after_execute, ["escalate", END])
         for terminal in ("answer", "reply_status", "deny", "escalate"):
             g.add_edge(terminal, END)
-        return g.compile()
+        return g.compile(checkpointer=checkpointer)
+
+    # ---- running -----------------------------------------------------------------------
+    def _config(self, conversation_id: str) -> dict:
+        return {"configurable": {"thread_id": conversation_id}, "recursion_limit": self._settings.agent_max_steps}
+
+    def pending_approval(self, conversation_id: str) -> dict | None:
+        snapshot = self.graph.get_state(self._config(conversation_id))
+        return snapshot.interrupts[0].value if snapshot.interrupts else None
+
+    def stream(self, message: str, customer_id: str, is_staff: bool = False,
+               conversation_id: str = "", message_id: str = "") -> Iterator[tuple[str, dict]]:
+        """Yields ("step", {"node": ...}) as each node finishes, then ("result", final state)."""
+        conversation_id = conversation_id or str(uuid.uuid4())
+        pending = self.pending_approval(conversation_id)
+        if pending:
+            yield "result", {"conversation_id": conversation_id, "needs_human": True,
+                             "escalation_reason": "AWAITING_APPROVAL", "pending_approval": pending,
+                             "reply": f"Your refund of ₹{Decimal(pending['amount']):,.2f} for {pending['orderNumber']} "
+                                      "is still waiting for a support agent's approval.",
+                             "actions": [], "trace": [], "citations": []}
+            return
+        turn: AgentState = {"message": message, "customer_id": customer_id, "is_staff": is_staff,
+                            "conversation_id": conversation_id, "message_id": message_id,
+                            # reset everything that belongs to one message; last_order_number carries over
+                            "classification": None, "order": None, "decision": None, "refund_paise": None,
+                            "approval": None, "reply": "", "needs_human": False, "escalation_reason": None,
+                            "citations": [], "confidence": None, "actions": [], "trace": []}
+        yield from self._drive(turn, conversation_id)
+
+    def resume(self, conversation_id: str, approved: bool, decided_by: str, note: str | None = None) -> AgentState:
+        result = {}
+        for kind, payload in self._drive(Command(resume={"approved": approved, "by": decided_by, "note": note}),
+                                         conversation_id):
+            if kind == "result":
+                result = payload
+        return result
 
     def run(self, message: str, customer_id: str, is_staff: bool = False,
             conversation_id: str = "", message_id: str = "") -> AgentState:
-        initial: AgentState = {"message": message, "customer_id": customer_id, "is_staff": is_staff,
-                               "conversation_id": conversation_id, "message_id": message_id,
-                               "actions": [], "trace": [], "needs_human": False, "citations": []}
+        result = {}
+        for kind, payload in self.stream(message, customer_id, is_staff, conversation_id, message_id):
+            if kind == "result":
+                result = payload
+        return result
+
+    def _drive(self, graph_input, conversation_id: str) -> Iterator[tuple[str, dict]]:
+        config = self._config(conversation_id)
         try:
-            return self.graph.invoke(initial, config={"recursion_limit": self._settings.agent_max_steps})
+            for update in self.graph.stream(graph_input, config, stream_mode="updates"):
+                for node in update:
+                    if node != "__interrupt__":
+                        yield "step", {"node": node}
         except GraphRecursionError:
             log.error("Agent hit the step limit for conversation %s", conversation_id)
-            return {**initial, "reply": HANDOVER, "needs_human": True, "escalation_reason": "STEP_LIMIT"}
+            yield "result", {"conversation_id": conversation_id, "reply": HANDOVER, "needs_human": True,
+                             "escalation_reason": "STEP_LIMIT", "actions": [], "trace": [], "citations": []}
+            return
+        snapshot = self.graph.get_state(config)
+        state = dict(snapshot.values, conversation_id=conversation_id)
+        if snapshot.interrupts:
+            pending = snapshot.interrupts[0].value
+            state.update(needs_human=True, escalation_reason=pending["reason"], pending_approval=pending,
+                         reply=(f"A refund of ₹{Decimal(pending['amount']):,.2f} needs a support agent's approval. "
+                                "I've passed it on with your order details and will update you here."))
+        yield "result", state

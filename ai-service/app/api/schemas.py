@@ -84,7 +84,15 @@ class AgentAction(CamelModel):
     detail: dict
 
 
+class PendingApproval(CamelModel):
+    approval_id: UUID
+    order_number: str
+    amount: str
+    reason: str
+
+
 class AgentChatOut(CamelModel):
+    conversation_id: str
     reply: str
     intent: str
     sentiment: str
@@ -95,3 +103,30 @@ class AgentChatOut(CamelModel):
     citations: list[CitationOut]
     confidence: float | None
     trace: list[str]
+    pending_approval: PendingApproval | None = None
+
+
+class ApprovalOut(CamelModel):
+    id: UUID
+    conversation_id: str
+    customer_id: UUID
+    order_number: str
+    amount: str
+    reason: str
+    status: str
+    requested_at: datetime
+    decided_by: UUID | None
+    decided_at: datetime | None
+    note: str | None
+    refund_id: str | None
+
+
+class ApprovalDecisionIn(CamelModel):
+    approved: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ApprovalDecisionOut(CamelModel):
+    approval: ApprovalOut
+    customer_reply: str = Field(description="What the agent tells the customer; the agent console posts it to the chat")
+    actions: list[AgentAction]

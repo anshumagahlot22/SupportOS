@@ -5,6 +5,8 @@ from pathlib import Path
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from testcontainers.core.container import DockerContainer
+from testcontainers.core.waiting_utils import wait_for_logs
 from testcontainers.postgres import PostgresContainer
 
 from app.config import Settings
@@ -22,12 +24,20 @@ def postgres():
 
 
 @pytest.fixture(scope="session")
-def settings(postgres) -> Settings:
+def redis_url():
+    # Redis 8 ships the JSON and search modules the LangGraph Redis checkpointer needs
+    with DockerContainer("redis:8-alpine").with_exposed_ports(6379) as redis:
+        wait_for_logs(redis, "Ready to accept connections")
+        yield f"redis://{redis.get_container_host_ip()}:{redis.get_exposed_port(6379)}"
+
+
+@pytest.fixture(scope="session")
+def settings(postgres, redis_url) -> Settings:
     return Settings(
         db_host=postgres.get_container_host_ip(), db_port=int(postgres.get_exposed_port(5432)),
         ai_db_name="ai_db", postgres_user="supportos", postgres_password="supportos",
         jwt_secret=SECRET, llm_provider="fake", embedding_provider="hash", embedding_dim=768,
-        reranker="lexical", chunk_size=500, chunk_overlap=80)
+        reranker="lexical", chunk_size=500, chunk_overlap=80, redis_url=redis_url, checkpointer="redis")
 
 
 @pytest.fixture(scope="session")
@@ -42,7 +52,7 @@ def client(app_client):
     """Empty knowledge base and the default fake LLM for every test."""
     state = app_client.app.state
     with state.pool.connection() as conn:
-        conn.execute("TRUNCATE kb_documents CASCADE")
+        conn.execute("TRUNCATE kb_documents, agent_approvals CASCADE")
     original_chat = state.answers._chat
     yield app_client
     state.answers._chat = original_chat
