@@ -23,7 +23,7 @@ class Classification:
     intent: Intent
     sentiment: Sentiment
     order_number: str | None
-    amount: Decimal | None
+    amount_paise: int | None  # integers survive checkpoint serialization exactly
     source: Literal["llm", "rules"]
 
 
@@ -69,7 +69,9 @@ def classify_with_rules(text: str) -> Classification:
         sentiment = "positive"
     else:
         sentiment = "neutral"
-    return Classification(intent, sentiment, extract_order_number(text), extract_amount(text), "rules")
+    amount = extract_amount(text)
+    return Classification(intent, sentiment, extract_order_number(text),
+                          int(amount * 100) if amount is not None else None, "rules")
 
 
 SYSTEM = f"""Classify one customer-support message. Reply only with JSON:
@@ -100,4 +102,4 @@ class IntentClassifier:
         except (LlmUnavailable, ValueError, KeyError, TypeError) as e:
             log.info("Intent LLM unavailable or invalid (%s), using rules", type(e).__name__)
             return rules
-        return Classification(intent, sentiment, rules.order_number, rules.amount, "llm")
+        return Classification(intent, sentiment, rules.order_number, rules.amount_paise, "llm")

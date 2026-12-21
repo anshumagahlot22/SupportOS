@@ -1,5 +1,7 @@
 import time
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
@@ -10,24 +12,55 @@ import jwt
 from app.config import Settings
 
 
+# Set while a human approver's decision is being carried out, so tools-api records and limits the
+# refund under that person. The token lives only for the request and never enters checkpointed state.
+_acting_token: ContextVar[str | None] = ContextVar("acting_token", default=None)
+
+
+@contextmanager
+def acting_as(bearer_token: str):
+    reset = _acting_token.set(bearer_token)
+    try:
+        yield
+    finally:
+        _acting_token.reset(reset)
+
+
 class ToolError(Exception):
     def __init__(self, status: int, code: str, message: str = ""):
         super().__init__(f"{status} {code} {message}".strip())
         self.status, self.code, self.message = status, code, message
 
 
+def to_paise(rupees: Decimal) -> int:
+    return int((rupees * 100).quantize(Decimal("1")))
+
+
+def to_rupees(paise: int) -> Decimal:
+    return (Decimal(paise) / 100).quantize(Decimal("0.01"))
+
+
 @dataclass(frozen=True)
 class OrderInfo:
+    """Stored in checkpointed agent state, so money is held as integer paise."""
     order_number: str
     customer_id: str
     item_summary: str
-    amount: Decimal
-    refunded_amount: Decimal
+    amount_paise: int
+    refunded_paise: int
     status: str
 
     @property
+    def amount(self) -> Decimal:
+        return to_rupees(self.amount_paise)
+
+    @property
+    def refunded_amount(self) -> Decimal:
+        return to_rupees(self.refunded_paise)
+
+    @property
     def refundable_amount(self) -> Decimal:
-        return self.amount - self.refunded_amount
+        return to_rupees(self.amount_paise - self.refunded_paise)
 
 
 @dataclass(frozen=True)
@@ -59,7 +92,8 @@ class ToolsApiClient:
                           self._settings.jwt_secret, algorithm="HS256")
 
     def _headers(self, extra: dict | None = None) -> dict:
-        return {"Authorization": f"Bearer {self._token()}", "X-Correlation-Id": str(uuid.uuid4()), **(extra or {})}
+        token = _acting_token.get() or self._token()
+        return {"Authorization": f"Bearer {token}", "X-Correlation-Id": str(uuid.uuid4()), **(extra or {})}
 
     @staticmethod
     def _raise(response: httpx.Response) -> None:
@@ -76,8 +110,8 @@ class ToolsApiClient:
         if r.status_code != 200:
             self._raise(r)
         o = r.json()["order"]
-        return OrderInfo(o["orderNumber"], o["customerId"], o["itemSummary"], Decimal(str(o["amount"])),
-                         Decimal(str(o["refundedAmount"])), o["status"])
+        return OrderInfo(o["orderNumber"], o["customerId"], o["itemSummary"], to_paise(Decimal(str(o["amount"]))),
+                         to_paise(Decimal(str(o["refundedAmount"]))), o["status"])
 
     def create_refund(self, order_number: str, amount: Decimal, reason: str, idempotency_key: str) -> RefundInfo:
         r = self._client.post(f"/api/tools/orders/{order_number}/refunds",
