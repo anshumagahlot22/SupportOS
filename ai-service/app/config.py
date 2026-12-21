@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     agent_user_id: str = "00000000-0000-0000-0000-0000000a1a01"  # identity the agent uses at tools-api
     agent_auto_refund_limit: float = 2000.0  # rupees the agent may refund without a human approving
     agent_max_steps: int = 12  # LangGraph recursion limit, a guard against loops
+    redis_url: str = "redis://localhost:6379"
+    checkpointer: Literal["redis", "memory"] = "redis"
+    checkpoint_ttl_minutes: int = 7 * 24 * 60  # conversation state expires a week after its last use
 
     @property
     def database_url(self) -> str:
