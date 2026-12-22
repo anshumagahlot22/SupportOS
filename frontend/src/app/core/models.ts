@@ -106,3 +106,33 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
   RESOLVED: 'Resolved',
   CLOSED: 'Closed',
 };
+
+export interface KbDocument {
+  id: string;
+  title: string;
+  source: string;
+  version: number;
+  chunkCount: number;
+  updatedAt: string;
+}
+
+export interface StaffUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  occurredAt: string;
+  actorId: string | null;
+  actorRole: string | null;
+  action: string;
+  target: string;
+  outcome: string;
+  errorCode: string | null;
+  durationMs: number;
+}

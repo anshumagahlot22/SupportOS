@@ -1,5 +1,13 @@
 <header class="topbar">
   <span class="brand">SupportOS</span>
+  @if (auth.isStaff()) {
+    <nav class="links">
+      <a routerLink="/console" routerLinkActive="active">Console</a>
+      @if (auth.hasRole('ADMIN')) {
+        <a routerLink="/admin" routerLinkActive="active">Admin</a>
+      }
+    </nav>
+  }
   @if (auth.user(); as user) {
     <span class="who">{{ user.fullName }} · {{ user.role.toLowerCase() }}</span>
     <button type="button" class="secondary" (click)="signOut()">Sign out</button>

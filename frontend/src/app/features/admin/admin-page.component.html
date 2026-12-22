@@ -1,0 +1,83 @@
+<div class="page">
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" [class.active]="tab() === 'knowledge'" (click)="show('knowledge')">Knowledge base</button>
+    <button type="button" role="tab" [class.active]="tab() === 'staff'" (click)="show('staff')">Staff</button>
+    <button type="button" role="tab" [class.active]="tab() === 'audit'" (click)="show('audit')">Tool audit log</button>
+  </nav>
+
+  @if (message()) {
+    <p class="message" role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @switch (tab()) {
+    @case ('knowledge') {
+      <section>
+        <p class="hint">The assistant answers only from these documents. Uploading a file with the same name replaces the old version.</p>
+        <label class="upload">
+          <span>Upload Markdown or text</span>
+          <input #file type="file" accept=".md,.markdown,.txt" (change)="upload(file)" [disabled]="busy()" />
+        </label>
+        <table>
+          <thead><tr><th>Title</th><th>Source</th><th>Version</th><th>Chunks</th><th>Updated</th><th></th></tr></thead>
+          <tbody>
+            @for (d of documents(); track d.id) {
+              <tr>
+                <td>{{ d.title }}</td><td>{{ d.source }}</td><td>{{ d.version }}</td><td>{{ d.chunkCount }}</td>
+                <td>{{ d.updatedAt | date: 'd MMM, h:mm a' }}</td>
+                <td><button type="button" class="link danger" (click)="remove(d)">Remove</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="empty">No documents yet.</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+    @case ('staff') {
+      <section class="two-col">
+        <form [formGroup]="staffForm" (ngSubmit)="addStaff()">
+          <h3>Add a staff account</h3>
+          <label>Full name <input formControlName="fullName" /></label>
+          <label>Email <input formControlName="email" type="email" /></label>
+          <label>Temporary password <input formControlName="password" type="password" autocomplete="new-password" /></label>
+          <label>Role
+            <select formControlName="role"><option value="AGENT">Agent</option><option value="ADMIN">Admin</option></select>
+          </label>
+          <button type="submit" [disabled]="busy()">Create account</button>
+        </form>
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Since</th></tr></thead>
+          <tbody>
+            @for (u of staff(); track u.id) {
+              <tr><td>{{ u.fullName }}</td><td>{{ u.email }}</td><td>{{ u.role.toLowerCase() }}</td><td>{{ u.createdAt | date: 'd MMM y' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+    @case ('audit') {
+      <section>
+        <p class="hint">Every order lookup and refund the AI agent or a person made through the tools API, newest first.</p>
+        <table>
+          <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Outcome</th><th>Time</th></tr></thead>
+          <tbody>
+            @for (a of audit(); track a.id) {
+              <tr [class.failed]="a.outcome === 'FAILURE'">
+                <td>{{ a.occurredAt | date: 'd MMM, h:mm:ss a' }}</td>
+                <td>{{ a.actorRole?.toLowerCase() ?? '—' }}</td>
+                <td>{{ a.action }}</td><td>{{ a.target }}</td>
+                <td>{{ a.outcome }}{{ a.errorCode ? ' · ' + a.errorCode : '' }}</td>
+                <td>{{ a.durationMs }} ms</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="empty">No tool calls yet.</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+</div>

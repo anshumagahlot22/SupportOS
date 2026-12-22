@@ -2,6 +2,10 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  AuditEntry,
+  KbDocument,
+  Role,
+  StaffUser,
   Approval,
   ApprovalDecision,
   ChatMessage,
@@ -64,5 +68,33 @@ export class ApiService {
 
   decide(approvalId: string, approved: boolean, note: string | null): Observable<ApprovalDecision> {
     return this.http.post<ApprovalDecision>(`/api/ai/agent/approvals/${approvalId}`, { approved, note });
+  }
+
+  documents(): Observable<KbDocument[]> {
+    return this.http.get<KbDocument[]>('/api/ai/kb/documents');
+  }
+
+  uploadDocument(file: File, title?: string): Observable<{ status: string; document: KbDocument }> {
+    const form = new FormData();
+    form.append('file', file);
+    if (title) form.append('title', title);
+    return this.http.post<{ status: string; document: KbDocument }>('/api/ai/kb/documents/upload', form);
+  }
+
+  deleteDocument(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/ai/kb/documents/${id}`);
+  }
+
+  staff(role?: Role): Observable<StaffUser[]> {
+    const params = role ? new HttpParams().set('role', role).set('size', 100) : new HttpParams().set('size', 100);
+    return this.http.get<Page<StaffUser>>('/api/admin/users', { params }).pipe(map((p) => p.content));
+  }
+
+  createStaff(fullName: string, email: string, password: string, role: Role): Observable<StaffUser> {
+    return this.http.post<StaffUser>('/api/admin/users', { fullName, email, password, role });
+  }
+
+  auditLog(): Observable<AuditEntry[]> {
+    return this.http.get<Page<AuditEntry>>('/api/tools/audit', { params: { size: 50 } }).pipe(map((p) => p.content));
   }
 }

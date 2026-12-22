@@ -13,5 +13,10 @@ export const routes: Routes = [
     canActivate: [roleGuard('AGENT', 'ADMIN')],
     loadComponent: () => import('./features/console/console-page.component').then((m) => m.ConsolePageComponent),
   },
+  {
+    path: 'admin',
+    canActivate: [roleGuard('ADMIN')],
+    loadComponent: () => import('./features/admin/admin-page.component').then((m) => m.AdminPageComponent),
+  },
   { path: '**', canActivate: [homeRedirect], children: [] },
 ];
