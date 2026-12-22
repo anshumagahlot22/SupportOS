@@ -152,6 +152,16 @@ services:
       - tools-api
       - ai-service
 
+  frontend:
+    profiles: ["app"]
+    restart: unless-stopped
+    build:
+      context: ./frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - gateway
+
 volumes:
   pgdata:
   redisdata:
