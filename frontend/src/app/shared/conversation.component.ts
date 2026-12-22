@@ -1,0 +1,113 @@
+import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { DatePipe } from '@angular/common';
+import { Subscription } from 'rxjs';
+import { ApiService } from '../core/api.service';
+import { ChatSocketService } from '../core/chat-socket.service';
+import { mergeMessages } from '../core/merge-messages';
+import { AiStatus, ChatMessage, SenderType } from '../core/models';
+
+const LABELS: Record<SenderType, string> = { CUSTOMER: 'Customer', AGENT: 'Support', AI: 'Assistant', SYSTEM: 'SupportOS' };
+
+/** The live chat for one conversation, used by both the customer widget and the agent console. */
+@Component({
+  selector: 'app-conversation',
+  imports: [FormsModule, DatePipe],
+  templateUrl: './conversation.component.html',
+  styleUrl: './conversation.component.scss',
+})
+export class ConversationComponent {
+  private readonly api = inject(ApiService);
+  private readonly socket = inject(ChatSocketService);
+
+  readonly conversationId = input.required<string>();
+  readonly viewer = input<'customer' | 'agent'>('customer');
+  readonly readOnly = input(false);
+
+  readonly messages = signal<ChatMessage[]>([]);
+  readonly ai = signal<AiStatus | null>(null);
+  readonly draft = signal('');
+  readonly sending = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly thinking = computed(() => this.ai()?.type === 'THINKING');
+  readonly handedOver = computed(() => {
+    const type = this.ai()?.type;
+    return type === 'HANDOVER' || type === 'UNAVAILABLE';
+  });
+
+  private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+  private wasConnected = false;
+
+  constructor() {
+    effect((onCleanup) => {
+      const id = this.conversationId();
+      this.messages.set([]);
+      this.ai.set(null);
+      this.load(id);
+      const subs = new Subscription();
+      subs.add(this.socket.messages(id).subscribe((m) => this.add([m])));
+      subs.add(
+        this.socket.aiStatus(id).subscribe((status) => {
+          this.ai.set(status);
+        }),
+      );
+      onCleanup(() => subs.unsubscribe());
+    });
+    // After the socket drops and comes back, fetch again: messages sent meanwhile were never pushed
+    effect(() => {
+      const connected = this.socket.connected();
+      if (connected && this.wasConnected === false && this.messages().length > 0) {
+        this.load(this.conversationId());
+      }
+      this.wasConnected = connected;
+    });
+  }
+
+  label(m: ChatMessage): string {
+    if ((this.viewer() === 'customer' && m.senderType === 'CUSTOMER') || (this.viewer() === 'agent' && m.senderType === 'AGENT')) {
+      return 'You';
+    }
+    return LABELS[m.senderType];
+  }
+
+  mine(m: ChatMessage): boolean {
+    return this.viewer() === 'customer' ? m.senderType === 'CUSTOMER' : m.senderType === 'AGENT';
+  }
+
+  send(): void {
+    const text = this.draft().trim();
+    if (!text || this.sending()) return;
+    this.sending.set(true);
+    this.error.set(null);
+    this.api.postMessage(this.conversationId(), text).subscribe({
+      next: (m) => {
+        this.add([m]);
+        this.draft.set('');
+        this.sending.set(false);
+      },
+      error: (e) => {
+        this.error.set(e?.error?.message ?? 'Message not sent. Try again.');
+        this.sending.set(false);
+      },
+    });
+  }
+
+  private load(id: string): void {
+    this.api.messages(id).subscribe({
+      next: (ms) => this.add(ms),
+      error: () => this.error.set('Could not load the conversation.'),
+    });
+  }
+
+  private add(incoming: ChatMessage[]): void {
+    this.messages.update((current) => mergeMessages(current, incoming));
+    if (incoming.some((m) => m.senderType === 'AI' || m.senderType === 'SYSTEM')) {
+      // the reply has landed; keep a handover notice, drop the typing indicator
+      this.ai.update((s) => (s?.type === 'THINKING' ? null : s));
+    }
+    queueMicrotask(() => {
+      const el = this.list()?.nativeElement;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  }
+}
