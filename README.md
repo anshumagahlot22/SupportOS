@@ -5,7 +5,7 @@ AI-assisted customer support platform. Customers chat with a support widget, an 
 ## Architecture
 
 ```
-Angular (widget, agent console, admin)
+Angular :4200 (customer chat, agent console)
               |
         gateway :8080   -- routing, edge JWT check, CORS, correlation id
          /          \
@@ -25,6 +25,7 @@ Live chat goes over STOMP on `/ws` through the gateway. Every ticket change is w
 | `tools-api` | Actions the AI agent can take (order lookup, refunds), with idempotency keys and an audit log |
 | `ai-service` | Python/FastAPI RAG: ingests knowledge-base docs into pgvector, hybrid search, re-ranking, answers with citations and a confidence score |
 | `gateway` | Spring Cloud Gateway: routes, rejects bad tokens at the edge, strips spoofed identity headers |
+| `frontend` | Angular: customer chat widget at `/chat`, agent console at `/console` |
 
 ## Stack
 
@@ -41,7 +42,7 @@ Prerequisites: Java 21, Maven 3.9, Docker.
 ```bash
 cp .env.example .env          # then set JWT_SECRET, ADMIN_PASSWORD, POSTGRES_PASSWORD
 docker compose up -d           # Postgres, Redis, Kafka
-docker compose --profile app up -d --build   # gateway, auth-service, ticket-service, tools-api, ai-service
+docker compose --profile app up -d --build   # all services plus the frontend on http://localhost:4200
 ```
 
 If your Postgres volume was created before `tools-api` existed, create its database once: `docker compose exec postgres psql -U supportos -d postgres -c "CREATE DATABASE tools_db"` (or `docker compose down -v` to start fresh).
@@ -149,6 +150,17 @@ curl -s localhost:8080/api/ai/agent/chat -H "Authorization: Bearer $TOKEN" -H 'C
   -d '{"message":"Please refund ₹400 for ORD-5001, the sound is crackling","conversationId":"c-1","messageId":"m-1"}'
 ```
 
+## Frontend
+
+```bash
+cd frontend && npm install && npm start   # http://localhost:4200, proxies /api and /ws to the gateway
+```
+
+- **Customer chat (`/chat`):** open a request, chat live over STOMP, see "Assistant is typing…" while the agent works, and a notice when a person takes over.
+- **Agent console (`/console`):** ticket queue with status and "mine" filters, the live chat, assign to me, move the ticket through its allowed states, SLA due times and breaches, and a panel of refunds waiting for approval (approve or reject with a note; the reply goes into the customer's chat).
+- The HTTP interceptor adds the access token and, on a 401, refreshes it once and retries. Parallel requests share one refresh call, because the refresh token rotates and can only be used once.
+- The WebSocket sends the token in the STOMP CONNECT frame, re-subscribes after a reconnect and reloads the chat to catch anything missed. Messages are merged by id, so the POST response and the broadcast don't show twice.
+
 ## API (so far)
 
 | Method | Path | Who |
@@ -176,4 +188,5 @@ curl -s localhost:8080/api/ai/agent/chat -H "Authorization: Bearer $TOKEN" -H 'C
 ```bash
 mvn verify                                  # Java services, needs Docker for Testcontainers
 cd ai-service && python -m pytest           # AI service, also uses Testcontainers
+cd frontend && npx ng test --watch=false    # Angular unit tests (Vitest)
 ```
