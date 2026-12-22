@@ -1,0 +1,18 @@
+<section class="card">
+  <h1>SupportOS</h1>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" [class.active]="mode() === 'signin'" (click)="switchMode('signin')">Sign in</button>
+    <button type="button" role="tab" [class.active]="mode() === 'register'" (click)="switchMode('register')">Create account</button>
+  </div>
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    @if (mode() === 'register') {
+      <label>Full name <input formControlName="fullName" autocomplete="name" /></label>
+    }
+    <label>Email <input formControlName="email" type="email" autocomplete="email" /></label>
+    <label>Password <input formControlName="password" type="password" autocomplete="current-password" /></label>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    <button type="submit" [disabled]="busy()">{{ mode() === 'signin' ? 'Sign in' : 'Create account' }}</button>
+  </form>
+</section>

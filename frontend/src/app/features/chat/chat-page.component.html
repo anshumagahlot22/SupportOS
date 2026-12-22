@@ -1,0 +1,44 @@
+<div class="layout">
+  <aside>
+    <button class="new" type="button" (click)="startNew()">New request</button>
+    <ul>
+      @for (t of tickets(); track t.id) {
+        <li [class.active]="selected()?.id === t.id" (click)="open(t)">
+          <span class="subject">{{ t.subject }}</span>
+          <span class="chip status-{{ t.status }}">{{ labels[t.status] }}</span>
+          <span class="date">{{ t.createdAt | date: 'd MMM, h:mm a' }}</span>
+        </li>
+      }
+    </ul>
+  </aside>
+
+  <main>
+    @if (composing()) {
+      <form class="new-ticket" (ngSubmit)="create()">
+        <h2>How can we help?</h2>
+        <label>Subject <input name="subject" [(ngModel)]="subject" maxlength="200" /></label>
+        <label>Your question <textarea name="message" rows="5" [(ngModel)]="message" maxlength="4000"></textarea></label>
+        <label>Priority
+          <select name="priority" [(ngModel)]="priority">
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+            <option value="URGENT">Urgent</option>
+          </select>
+        </label>
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        <button type="submit" [disabled]="busy()">Send</button>
+      </form>
+    } @else if (conversationId(); as id) {
+      <header>
+        <h2>{{ selected()?.subject }}</h2>
+        <span class="chip status-{{ selected()?.status }}">{{ labels[selected()!.status] }}</span>
+      </header>
+      <app-conversation [conversationId]="id" viewer="customer" [readOnly]="selected()?.status === 'CLOSED'" />
+    } @else {
+      <p class="placeholder">Pick a request or start a new one.</p>
+    }
+  </main>
+</div>

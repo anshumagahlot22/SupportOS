@@ -1,0 +1,8 @@
+section { padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
+h3 { margin: 0; font-size: 1rem; display: flex; gap: .5rem; align-items: center; }
+.count { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 .5rem; font-size: .8rem; }
+article { border: 1px solid var(--border); border-radius: 10px; padding: .75rem; display: flex; flex-direction: column; gap: .5rem; background: var(--surface); }
+.row { display: flex; justify-content: space-between; }
+.sub, .empty { color: var(--muted); font-size: .85rem; margin: 0; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.message { margin: 0; font-size: .9rem; }

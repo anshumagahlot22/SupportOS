@@ -1,0 +1,23 @@
+<section>
+  <h3>Refunds to approve <span class="count">{{ approvals().length }}</span></h3>
+  @if (message()) {
+    <p class="message" role="status">{{ message() }}</p>
+  }
+  @for (a of approvals(); track a.id) {
+    <article>
+      <div class="row">
+        <strong>₹{{ +a.amount | number: '1.2-2' }}</strong>
+        <span>{{ a.orderNumber }}</span>
+      </div>
+      <div class="sub">Asked {{ a.requestedAt | date: 'd MMM, h:mm a' }} · above the AI's limit</div>
+      <input placeholder="Note for the customer (optional)" [(ngModel)]="notes[a.id]" [name]="'note-' + a.id" maxlength="500" />
+      <div class="actions">
+        <button type="button" (click)="decide(a, true)" [disabled]="working() === a.id">Approve refund</button>
+        <button type="button" class="secondary" (click)="decide(a, false)" [disabled]="working() === a.id">Reject</button>
+        <button type="button" class="link" (click)="openConversation.emit(conversationOf(a))">Open chat</button>
+      </div>
+    </article>
+  } @empty {
+    <p class="empty">Nothing waiting.</p>
+  }
+</section>

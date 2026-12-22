@@ -1,0 +1,39 @@
+<div class="conversation">
+  <div class="messages" #list>
+    @for (m of messages(); track m.id) {
+      <div class="message" [class.mine]="mine(m)" [class.ai]="m.senderType === 'AI'" [class.system]="m.senderType === 'SYSTEM'">
+        <div class="meta">{{ label(m) }} · {{ m.createdAt | date: 'shortTime' }}</div>
+        <div class="bubble">{{ m.content }}</div>
+      </div>
+    } @empty {
+      <p class="empty">No messages yet.</p>
+    }
+    @if (thinking()) {
+      <div class="typing" aria-live="polite">Assistant is typing…</div>
+    }
+  </div>
+
+  @if (handedOver()) {
+    <div class="notice" role="status">
+      {{ viewer() === 'customer' ? 'A support agent will continue this conversation.' : 'The assistant handed this conversation to a person' + (ai()?.detail ? ' (' + ai()?.detail + ')' : '') + '.' }}
+    </div>
+  }
+  @if (error()) {
+    <div class="error" role="alert">{{ error() }}</div>
+  }
+
+  @if (!readOnly()) {
+    <form class="composer" (ngSubmit)="send()">
+      <textarea
+        name="draft"
+        rows="2"
+        maxlength="4000"
+        placeholder="Write a message"
+        [ngModel]="draft()"
+        (ngModelChange)="draft.set($event)"
+        (keydown.enter)="$event.preventDefault(); send()"
+      ></textarea>
+      <button type="submit" [disabled]="sending() || !draft().trim()">Send</button>
+    </form>
+  }
+</div>
