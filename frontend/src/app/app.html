@@ -1,0 +1,8 @@
+<header class="topbar">
+  <span class="brand">SupportOS</span>
+  @if (auth.user(); as user) {
+    <span class="who">{{ user.fullName }} · {{ user.role.toLowerCase() }}</span>
+    <button type="button" class="secondary" (click)="signOut()">Sign out</button>
+  }
+</header>
+<router-outlet />
