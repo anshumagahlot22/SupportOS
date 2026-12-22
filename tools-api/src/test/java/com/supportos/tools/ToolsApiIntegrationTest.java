@@ -193,6 +193,24 @@ class ToolsApiIntegrationTest {
                 .content(body));
     }
 
+    @Test
+    void adminCanSeedAnOrderAsDeliveredButNotAsRefunded() throws Exception {
+        String body = """
+                {"orderNumber":"%s","customerId":"%s","itemSummary":"Lamp","amount":999.00,"status":"%s"}
+                """;
+        String number = "ORD-" + (100000 + (int) (Math.random() * 899999));
+        mvc.perform(post("/api/tools/orders").header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(number, UUID.randomUUID(), "DELIVERED")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DELIVERED"));
+        mvc.perform(post("/api/tools/orders").header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(number + "9", UUID.randomUUID(), "REFUNDED")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_STATUS"));
+    }
+
     private String newOrder(String amount) throws Exception {
         return newOrder(amount, admin);
     }

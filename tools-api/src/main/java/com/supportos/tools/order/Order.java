@@ -47,13 +47,18 @@ public class Order {
     }
 
     public Order(String orderNumber, UUID customerId, String itemSummary, long amountPaise, Instant placedAt) {
+        this(orderNumber, customerId, itemSummary, amountPaise, OrderStatus.PLACED, placedAt);
+    }
+
+    public Order(String orderNumber, UUID customerId, String itemSummary, long amountPaise, OrderStatus status,
+                 Instant placedAt) {
         this.id = UUID.randomUUID();
         this.orderNumber = orderNumber;
         this.customerId = customerId;
         this.itemSummary = itemSummary;
         this.amountPaise = amountPaise;
         this.currency = "INR";
-        this.status = OrderStatus.PLACED;
+        this.status = status;
         this.placedAt = placedAt;
     }
 

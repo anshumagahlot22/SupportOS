@@ -25,7 +25,8 @@ Live chat goes over STOMP on `/ws` through the gateway. Every ticket change is w
 | `tools-api` | Actions the AI agent can take (order lookup, refunds), with idempotency keys and an audit log |
 | `ai-service` | Python/FastAPI RAG: ingests knowledge-base docs into pgvector, hybrid search, re-ranking, answers with citations and a confidence score |
 | `gateway` | Spring Cloud Gateway: routes, rejects bad tokens at the edge, strips spoofed identity headers |
-| `frontend` | Angular: customer chat widget at `/chat`, agent console at `/console` |
+| `frontend` | Angular: customer chat at `/chat`, agent console at `/console`, admin page at `/admin` |
+| `e2e` | End-to-end smoke test that drives every service through the gateway |
 
 ## Stack
 
@@ -161,6 +162,17 @@ cd frontend && npm install && npm start   # http://localhost:4200, proxies /api 
 - The HTTP interceptor adds the access token and, on a 401, refreshes it once and retries. Parallel requests share one refresh call, because the refresh token rotates and can only be used once.
 - The WebSocket sends the token in the STOMP CONNECT frame, re-subscribes after a reconnect and reloads the chat to catch anything missed. Messages are merged by id, so the POST response and the broadcast don't show twice.
 
+- **Admin page (`/admin`, admins only):** upload, list and remove knowledge-base documents (re-uploading the same file makes a new version), create agent and admin accounts, and read the tool audit log.
+
+## End-to-end smoke test
+
+With every service running (Compose, or each one locally), this drives a whole support conversation through the gateway and checks 13 things: sign-in, staff and customer accounts, knowledge-base upload, seeding an order, a live AI reply over WebSocket, a cited policy answer, a small refund by the AI, a large refund paused for approval and approved once, the audit log, SLA timers started from the Kafka event, and that another customer can't read or listen to the ticket.
+
+```bash
+cd e2e && npm install
+ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=... node smoke.mjs   # BASE_URL defaults to http://localhost:8080
+```
+
 ## API (so far)
 
 | Method | Path | Who |
@@ -175,7 +187,7 @@ cd frontend && npm install && npm start   # http://localhost:4200, proxies /api 
 | GET | `/api/tickets/{id}/sla` | agent, admin |
 | GET | `/api/tools/orders/{number}`, `/api/tools/customers/{id}/orders` | agent, admin |
 | POST | `/api/tools/orders/{number}/refunds` | agent, admin |
-| POST | `/api/tools/orders` | admin |
+| POST | `/api/tools/orders` (optional `status`: PLACED, SHIPPED or DELIVERED) | admin |
 | GET | `/api/tools/audit` | admin |
 | POST | `/api/ai/answer`, `/api/ai/agent/chat`, `/api/ai/agent/stream` | any signed-in user |
 | GET, POST | `/api/ai/agent/approvals`, `/api/ai/agent/approvals/{id}` | agent, admin |
@@ -189,4 +201,10 @@ cd frontend && npm install && npm start   # http://localhost:4200, proxies /api 
 mvn verify                                  # Java services, needs Docker for Testcontainers
 cd ai-service && python -m pytest           # AI service, also uses Testcontainers
 cd frontend && npx ng test --watch=false    # Angular unit tests (Vitest)
+cd e2e && node smoke.mjs                    # end to end, against a running stack
 ```
+
+## Releases
+
+- **v1.0** (23 Dec 2026): first working build. Auth and roles, tickets with SLA timers, live chat, Kafka events through an outbox, tools API with idempotent refunds and audit log, RAG answers with citations, the LangGraph agent with human approval, the Java-to-AI chat bridge with a circuit breaker, and the Angular chat, console and admin screens. 135 unit and integration tests plus the 13-check smoke test.
+

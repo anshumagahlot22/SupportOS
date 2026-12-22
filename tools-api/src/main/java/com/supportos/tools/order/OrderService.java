@@ -15,10 +15,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class OrderService {
+
+    /** Refund states come only from real refunds, never from order creation. */
+    private static final Set<OrderStatus> INITIAL_STATUSES =
+            Set.of(OrderStatus.PLACED, OrderStatus.SHIPPED, OrderStatus.DELIVERED);
 
     private final OrderRepository orders;
     private final RefundRepository refunds;
@@ -55,8 +60,12 @@ public class OrderService {
         if (orders.existsByOrderNumber(req.orderNumber())) {
             throw ApiException.conflict("ORDER_EXISTS", "Order " + req.orderNumber() + " already exists");
         }
+        OrderStatus status = req.status() == null ? OrderStatus.PLACED : req.status();
+        if (!INITIAL_STATUSES.contains(status)) {
+            throw new ApiException(400, "INVALID_STATUS", "A new order can only be PLACED, SHIPPED or DELIVERED");
+        }
         Order order = orders.save(new Order(req.orderNumber(), req.customerId(), req.itemSummary().trim(),
-                Money.toPaise(req.amount()), clock.instant()));
+                Money.toPaise(req.amount()), status, clock.instant()));
         return OrderResponse.from(order, 0);
     }
 

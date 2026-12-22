@@ -1,3 +1,7 @@
 .topbar { height: 56px; display: flex; align-items: center; gap: 1rem; padding: 0 1rem; border-bottom: 1px solid var(--border); background: var(--surface); }
-.brand { font-weight: 700; margin-right: auto; }
+.brand { font-weight: 700; }
+.links { display: flex; gap: 1rem; margin-right: auto; }
+.links a { color: var(--muted); text-decoration: none; }
+.links a.active { color: var(--accent); font-weight: 600; }
+.brand + .who, .brand + button { margin-left: auto; }
 .who { color: var(--muted); font-size: .9rem; }
