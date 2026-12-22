@@ -30,7 +30,9 @@ public final class ToolDtos {
             @NotBlank @Pattern(regexp = "ORD-\\d{4,10}") String orderNumber,
             @NotNull UUID customerId,
             @NotBlank @Size(max = 200) String itemSummary,
-            @NotNull @DecimalMin(value = "0.01") @Digits(integer = 9, fraction = 2) BigDecimal amount) {
+            @NotNull @DecimalMin(value = "0.01") @Digits(integer = 9, fraction = 2) BigDecimal amount,
+            // optional fulfilment state for seeding demo or imported orders; defaults to PLACED
+            OrderStatus status) {
     }
 
     public record OrderResponse(UUID id, String orderNumber, UUID customerId, String itemSummary,
