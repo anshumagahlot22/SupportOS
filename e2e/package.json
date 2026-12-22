@@ -1,0 +1,11 @@
+{
+  "name": "supportos-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@stomp/stompjs": "^7.3.0"
+  }
+}
