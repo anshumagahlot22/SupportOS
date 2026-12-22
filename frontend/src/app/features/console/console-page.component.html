@@ -1,0 +1,70 @@
+<div class="layout">
+  <aside class="queue">
+    <div class="filters">
+      <select [(ngModel)]="statusFilter" (ngModelChange)="refresh()" name="status" aria-label="Status">
+        <option value="">All statuses</option>
+        @for (s of statuses; track s) {
+          <option [value]="s">{{ labels[s] }}</option>
+        }
+      </select>
+      <label class="check"><input type="checkbox" [(ngModel)]="assignedToMe" (ngModelChange)="refresh()" name="mine" /> Mine</label>
+      <button type="button" class="secondary" (click)="refresh()">Refresh</button>
+    </div>
+    <ul>
+      @for (t of tickets(); track t.id) {
+        <li [class.active]="selected()?.id === t.id" (click)="open(t)">
+          <span class="subject">{{ t.subject }}</span>
+          <span class="tags">
+            <span class="chip status-{{ t.status }}">{{ labels[t.status] }}</span>
+            <span class="chip priority-{{ t.priority }}">{{ t.priority }}</span>
+          </span>
+          <span class="date">{{ t.createdAt | date: 'd MMM, h:mm a' }}</span>
+        </li>
+      } @empty {
+        <li class="empty">No tickets.</li>
+      }
+    </ul>
+  </aside>
+
+  <main>
+    @if (conversationId(); as id) {
+      @if (selected(); as t) {
+        <header>
+          <div>
+            <h2>{{ t.subject }}</h2>
+            <div class="sla">
+              @if (sla(); as s) {
+                <span>First reply {{ t.firstResponseAt ? 'sent' : dueLabel(s.firstResponseDueAt) }}</span>
+                <span>Resolve {{ t.resolvedAt ? 'done' : dueLabel(s.resolutionDueAt) }}</span>
+                @if (s.breaches.length) {
+                  <span class="breach">{{ s.breaches.length }} SLA breach{{ s.breaches.length > 1 ? 'es' : '' }}</span>
+                }
+              }
+            </div>
+          </div>
+          <div class="controls">
+            @if (!mine()) {
+              <button type="button" class="secondary" (click)="assignToMe()">Assign to me</button>
+            }
+            <select #status (change)="setStatus($any(status.value)); status.value = ''" aria-label="Move ticket">
+              <option value="">Move to…</option>
+              @for (s of next(); track s) {
+                <option [value]="s">{{ labels[s] }}</option>
+              }
+            </select>
+          </div>
+        </header>
+      }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <app-conversation [conversationId]="id" viewer="agent" [readOnly]="selected()?.status === 'CLOSED'" />
+    } @else {
+      <p class="placeholder">Pick a ticket from the queue.</p>
+    }
+  </main>
+
+  <aside class="side">
+    <app-approvals-panel (openConversation)="openConversation($event)" />
+  </aside>
+</div>
