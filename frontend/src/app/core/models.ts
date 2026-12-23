@@ -142,3 +142,12 @@ export interface Suggestion {
   citations: { marker: number; title: string; heading: string | null }[];
   mode: 'generated' | 'extractive' | 'holding';
 }
+
+export interface KnowledgeGap {
+  question: string;
+  times: number;
+  handovers: number;
+  thumbsDown: number;
+  lastAsked: string;
+  closestSection: string | null;
+}

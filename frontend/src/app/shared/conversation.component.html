@@ -4,6 +4,12 @@
       <div class="message" [class.mine]="mine(m)" [class.ai]="m.senderType === 'AI'" [class.system]="m.senderType === 'SYSTEM'">
         <div class="meta">{{ label(m) }} · {{ m.createdAt | date: 'shortTime' }}</div>
         <div class="bubble">{{ m.content }}</div>
+        @if (viewer() === 'customer' && m.senderType === 'AI') {
+          <div class="feedback">
+            <button type="button" class="thumb" [class.on]="votes()[m.id] === true" (click)="vote(m, true)" aria-label="Helpful">👍</button>
+            <button type="button" class="thumb" [class.on]="votes()[m.id] === false" (click)="vote(m, false)" aria-label="Not helpful">👎</button>
+          </div>
+        }
       </div>
     } @empty {
       <p class="empty">No messages yet.</p>

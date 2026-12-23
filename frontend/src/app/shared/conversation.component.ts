@@ -32,6 +32,8 @@ export class ConversationComponent {
   readonly suggesting = signal(false);
   /** Where the suggested draft's facts came from, shown under the composer for the agent. */
   readonly suggestionSources = signal<string[]>([]);
+  /** Customer's thumbs on AI messages, by message id (true = helpful). */
+  readonly votes = signal<Record<string, boolean>>({});
   readonly thinking = computed(() => this.ai()?.type === 'THINKING');
   readonly handedOver = computed(() => {
     const type = this.ai()?.type;
@@ -94,6 +96,29 @@ export class ConversationComponent {
         this.sending.set(false);
       },
     });
+  }
+
+  /** Customer: thumbs up or down on an AI answer. The question sent along is the customer's last message before it. */
+  vote(message: ChatMessage, helpful: boolean): void {
+    const all = this.messages();
+    const index = all.findIndex((m) => m.id === message.id);
+    const question = all.slice(0, index).reverse().find((m) => m.senderType === 'CUSTOMER')?.content;
+    if (!question) return;
+    const previous = this.votes()[message.id];
+    this.votes.update((v) => ({ ...v, [message.id]: helpful }));
+    this.api
+      .sendFeedback({ messageId: message.id, conversationId: this.conversationId(), question, answer: message.content, helpful })
+      .subscribe({
+        error: () => {
+          this.votes.update((v) => {
+            const next = { ...v };
+            if (previous === undefined) delete next[message.id];
+            else next[message.id] = previous;
+            return next;
+          });
+          this.error.set('Your feedback did not go through. Please try again.');
+        },
+      });
   }
 
   /** Agent console: fill the composer with an AI draft, without its [n] markers, to edit and send. */

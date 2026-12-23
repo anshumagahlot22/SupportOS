@@ -7,6 +7,7 @@ import {
   Role,
   StaffUser,
   Suggestion,
+  KnowledgeGap,
   Approval,
   ApprovalDecision,
   ChatMessage,
@@ -102,5 +103,13 @@ export class ApiService {
   suggestReply(messages: ChatMessage[]): Observable<Suggestion> {
     const recent = messages.slice(-20).map((m) => ({ senderType: m.senderType, content: m.content }));
     return this.http.post<Suggestion>('/api/ai/agent/suggest', { messages: recent });
+  }
+
+  sendFeedback(vote: { messageId: string; conversationId: string; question: string; answer: string; helpful: boolean }): Observable<void> {
+    return this.http.post<void>('/api/ai/feedback', vote);
+  }
+
+  knowledgeGaps(days = 30): Observable<KnowledgeGap[]> {
+    return this.http.get<KnowledgeGap[]>('/api/ai/kb/gaps', { params: { days } });
   }
 }

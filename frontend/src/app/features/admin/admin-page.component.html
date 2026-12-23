@@ -1,6 +1,7 @@
 <div class="page">
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" [class.active]="tab() === 'knowledge'" (click)="show('knowledge')">Knowledge base</button>
+    <button type="button" role="tab" [class.active]="tab() === 'gaps'" (click)="show('gaps')">Knowledge gaps</button>
     <button type="button" role="tab" [class.active]="tab() === 'staff'" (click)="show('staff')">Staff</button>
     <button type="button" role="tab" [class.active]="tab() === 'audit'" (click)="show('audit')">Tool audit log</button>
   </nav>
@@ -53,6 +54,24 @@
           <tbody>
             @for (u of staff(); track u.id) {
               <tr><td>{{ u.fullName }}</td><td>{{ u.email }}</td><td>{{ u.role.toLowerCase() }}</td><td>{{ u.createdAt | date: 'd MMM y' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+    @case ('gaps') {
+      <section>
+        <p class="hint">Questions from the last 30 days that the assistant handed to a person or that customers voted down. Adding or fixing a document for the top ones helps most.</p>
+        <table>
+          <thead><tr><th>Question</th><th>Times</th><th>Handed over</th><th>Voted down</th><th>Closest section</th><th>Last asked</th></tr></thead>
+          <tbody>
+            @for (g of gaps(); track g.question) {
+              <tr>
+                <td>{{ g.question }}</td><td>{{ g.times }}</td><td>{{ g.handovers }}</td><td>{{ g.thumbsDown }}</td>
+                <td>{{ g.closestSection ?? 'none found' }}</td><td>{{ g.lastAsked | date: 'd MMM, h:mm a' }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="empty">No gaps found. Every question was answered and nobody voted an answer down.</td></tr>
             }
           </tbody>
         </table>

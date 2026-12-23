@@ -2,9 +2,9 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
-import { AuditEntry, KbDocument, StaffUser } from '../../core/models';
+import { AuditEntry, KbDocument, KnowledgeGap, StaffUser } from '../../core/models';
 
-type Tab = 'knowledge' | 'staff' | 'audit';
+type Tab = 'knowledge' | 'gaps' | 'staff' | 'audit';
 
 /** Admin page: the AI's knowledge base, staff accounts and the tool audit log. */
 @Component({
@@ -21,6 +21,7 @@ export class AdminPageComponent implements OnInit {
   readonly documents = signal<KbDocument[]>([]);
   readonly staff = signal<StaffUser[]>([]);
   readonly audit = signal<AuditEntry[]>([]);
+  readonly gaps = signal<KnowledgeGap[]>([]);
   readonly busy = signal(false);
   readonly message = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -42,6 +43,7 @@ export class AdminPageComponent implements OnInit {
     this.error.set(null);
     if (tab === 'knowledge') this.api.documents().subscribe({ next: (d) => this.documents.set(d), error: () => this.fail('documents') });
     if (tab === 'staff') this.api.staff().subscribe({ next: (u) => this.staff.set(u.filter((x) => x.role !== 'CUSTOMER')), error: () => this.fail('staff') });
+    if (tab === 'gaps') this.api.knowledgeGaps().subscribe({ next: (g) => this.gaps.set(g), error: () => this.fail('knowledge gaps') });
     if (tab === 'audit') this.api.auditLog().subscribe({ next: (a) => this.audit.set(a), error: () => this.fail('audit log') });
   }
 
