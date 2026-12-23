@@ -1,3 +1,4 @@
+import math
 import re
 import time
 from dataclasses import dataclass, field
@@ -5,6 +6,7 @@ from typing import Literal
 
 from app.config import Settings
 from app.llm.client import ChatModel, LlmUnavailable
+from app.kb.text import terms
 from app.search.hybrid import Candidate, HybridSearcher
 from app.search.rerank import Reranker
 
@@ -40,9 +42,47 @@ class Answer:
     signals: dict = field(default_factory=dict)
 
 
-def extractive_snippet(candidate: Candidate, question: str) -> str:
-    """The passage text shown when no LLM is available: its first sentence, for now."""
-    return _SENTENCE.split(candidate.content.strip())[0]
+_UNIT = re.compile(r"(?<=[.!?])\s+|\n+")
+# Words that shape a question but never pick the answer ("how long does it take")
+_QUESTION_FILLER = frozenset(terms("long take get much many happen now need want know tell please"))
+
+
+def best_passage(question: str, sources: list[Candidate], max_sources: int = 3) -> tuple[str, Candidate]:
+    """The text shown when no LLM is available: the sentence that answers the question best.
+
+    Every sentence and list line of the top sources is scored by how many question words it
+    contains, each word weighted by how rare it is among those sentences (so "earbuds" counts
+    for more than "return"), times the relevance of its source. If the second-best sentence
+    in the same source adds question words the best one lacks, both are shown, in their
+    original order. Before Day 8 this was simply the first sentence of the top source, which
+    answered "how many days to return earbuds" with the general 10-day rule.
+    """
+    pool = sources[:max_sources]
+    units = []  # (source index, position, text, terms)
+    for si, c in enumerate(pool):
+        for pos, text in enumerate(u.strip(" -*") for u in _UNIT.split(c.content.strip())):
+            if text:
+                units.append((si, pos, text, set(terms(text))))
+    q = set(terms(question)) - _QUESTION_FILLER
+    if not units or not q:
+        return _SENTENCE.split(sources[0].content.strip())[0], sources[0]
+    n = len(units)
+    idf = {t: math.log(1 + n / (1 + sum(1 for u in units if t in u[3]))) for t in q}
+
+    def score(u):
+        return sum(w for t, w in idf.items() if t in u[3]) * (0.5 + 0.5 * pool[u[0]].relevance)
+
+    ranked = sorted(units, key=lambda u: (-score(u), u[0], u[1]))
+    best = ranked[0]
+    if score(best) == 0:
+        return _SENTENCE.split(sources[0].content.strip())[0], sources[0]
+    chosen = [best]
+    for u in ranked[1:]:
+        if u[0] == best[0] and score(u) > 0 and (u[3] & q) - best[3]:
+            chosen.append(u)
+            break
+    text = " ".join(u[2] for u in sorted(chosen, key=lambda u: u[1]))
+    return text, pool[best[0]]
 
 
 def build_prompt(question: str, sources: list[Candidate]) -> str:
@@ -92,14 +132,23 @@ def confidence_score(top_relevance: float, coverage: float, cited_relevance: flo
 
 class AnswerService:
     def __init__(self, searcher: HybridSearcher, reranker: Reranker, chat: ChatModel, settings: Settings,
-                 cache=None):
+                 cache=None, quality=None):
         self._searcher = searcher
         self._reranker = reranker
         self._chat = chat
         self._settings = settings
         self._cache = cache  # AnswerCache or None
+        self._quality = quality  # QualityRepository or None
 
     def answer(self, question: str) -> Answer:
+        result = self._answer(question)
+        if self._quality is not None:
+            top = result.citations[0].candidate.heading if result.citations else None
+            self._quality.log_answer(question, result.provider if result.provider == "cache" else result.mode,
+                                     result.confidence, result.needs_human, top, result.latency_ms)
+        return result
+
+    def _answer(self, question: str) -> Answer:
         started = time.monotonic()
         vector = None
         if self._cache is not None:
@@ -138,8 +187,7 @@ class AnswerService:
             ])
         except LlmUnavailable:
             # Degraded mode: show the best passage word for word, never mark it as certain
-            best = sources[0]
-            snippet = extractive_snippet(best, question)
+            snippet, best = best_passage(question, sources)
             confidence = round(min(0.5, 0.5 * top), 2)
             signals["fallback"] = "llm_unavailable"
             return Answer(f"{snippet} [1]", [Citation(1, best)], confidence, True, "extractive", signals=signals)

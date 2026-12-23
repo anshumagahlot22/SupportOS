@@ -3,7 +3,7 @@ from typing import Literal
 
 from app.config import Settings
 from app.llm.client import ChatModel, LlmUnavailable
-from app.rag.answer import MIN_RELEVANCE, Citation, build_prompt, extractive_snippet, validate_citations
+from app.rag.answer import MIN_RELEVANCE, Citation, best_passage, build_prompt, validate_citations
 from app.search.hybrid import HybridSearcher
 from app.search.rerank import Reranker
 
@@ -51,8 +51,8 @@ class SuggestService:
             if not sources:
                 return Suggestion("Thanks for your patience. I'm checking this for you and will get back to you shortly.",
                                   [], "holding", {"fallback": "llm_unavailable"})
-            best = sources[0]
-            return Suggestion(f"Thanks for reaching out. {extractive_snippet(best, question)} [1]",
+            snippet, best = best_passage(question, sources)
+            return Suggestion(f"Thanks for reaching out. {snippet} [1]",
                               [Citation(1, best)], "extractive", {"fallback": "llm_unavailable", "topRelevance": top})
         text, cited, coverage = validate_citations(raw, len(sources))
         return Suggestion(text, [Citation(n, sources[n - 1]) for n in cited], "generated" if sources else "holding",
