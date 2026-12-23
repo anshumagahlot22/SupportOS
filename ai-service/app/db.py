@@ -12,7 +12,7 @@ _MIGRATION_NAME = re.compile(r"^V(\d+)__.+\.sql$")
 
 
 def create_pool(settings: Settings) -> ConnectionPool:
-    pool = ConnectionPool(settings.database_url, min_size=1, max_size=10, open=False,
+    pool = ConnectionPool(settings.database_url, min_size=1, max_size=settings.db_pool_max, open=False,
                           kwargs={"autocommit": False})
     pool.open(wait=True, timeout=30)
     return pool

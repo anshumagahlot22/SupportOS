@@ -1,6 +1,8 @@
 import logging
 from contextlib import asynccontextmanager
 
+import anyio
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -51,7 +53,9 @@ def wire(app: FastAPI, settings: Settings) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        wire(app, settings or get_settings())
+        resolved = settings or get_settings()
+        anyio.to_thread.current_default_thread_limiter().total_tokens = resolved.worker_threads
+        wire(app, resolved)
         yield
         app.state.pool.close()
 
