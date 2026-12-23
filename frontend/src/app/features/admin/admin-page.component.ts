@@ -1,13 +1,15 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
-import { AuditEntry, KbDocument, KnowledgeGap, StaffUser } from '../../core/models';
+import { AnalyticsSummary, AnswerStats, AuditEntry, KbDocument, KnowledgeGap, StaffUser } from '../../core/models';
+import { durationLabel } from '../../core/time';
 
-type Tab = 'knowledge' | 'gaps' | 'staff' | 'audit';
+type Tab = 'analytics' | 'knowledge' | 'gaps' | 'staff' | 'audit';
 
 /** Admin page: the AI's knowledge base, staff accounts and the tool audit log. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-admin-page',
   imports: [DatePipe, ReactiveFormsModule],
   templateUrl: './admin-page.component.html',
@@ -22,6 +24,10 @@ export class AdminPageComponent implements OnInit {
   readonly staff = signal<StaffUser[]>([]);
   readonly audit = signal<AuditEntry[]>([]);
   readonly gaps = signal<KnowledgeGap[]>([]);
+  readonly summary = signal<AnalyticsSummary | null>(null);
+  readonly answerStats = signal<AnswerStats | null>(null);
+  readonly duration = durationLabel;
+  readonly percent = percent;
   readonly busy = signal(false);
   readonly message = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -43,6 +49,10 @@ export class AdminPageComponent implements OnInit {
     this.error.set(null);
     if (tab === 'knowledge') this.api.documents().subscribe({ next: (d) => this.documents.set(d), error: () => this.fail('documents') });
     if (tab === 'staff') this.api.staff().subscribe({ next: (u) => this.staff.set(u.filter((x) => x.role !== 'CUSTOMER')), error: () => this.fail('staff') });
+    if (tab === 'analytics') {
+      this.api.analytics().subscribe({ next: (a) => this.summary.set(a), error: () => this.fail('ticket analytics') });
+      this.api.answerStats().subscribe({ next: (a) => this.answerStats.set(a), error: () => this.fail('answer stats') });
+    }
     if (tab === 'gaps') this.api.knowledgeGaps().subscribe({ next: (g) => this.gaps.set(g), error: () => this.fail('knowledge gaps') });
     if (tab === 'audit') this.api.auditLog().subscribe({ next: (a) => this.audit.set(a), error: () => this.fail('audit log') });
   }
@@ -107,4 +117,9 @@ export class AdminPageComponent implements OnInit {
   private fail(what: string): void {
     this.error.set(`Could not load the ${what}.`);
   }
+}
+
+/** Percent with one decimal, or a dash when there is nothing to divide. */
+export function percent(part: number, whole: number): string {
+  return whole ? `${Math.round((1000 * part) / whole) / 10}%` : '—';
 }

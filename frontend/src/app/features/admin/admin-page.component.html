@@ -1,5 +1,6 @@
 <div class="page">
   <nav class="tabs" role="tablist">
+    <button type="button" role="tab" [class.active]="tab() === 'analytics'" (click)="show('analytics')">Analytics</button>
     <button type="button" role="tab" [class.active]="tab() === 'knowledge'" (click)="show('knowledge')">Knowledge base</button>
     <button type="button" role="tab" [class.active]="tab() === 'gaps'" (click)="show('gaps')">Knowledge gaps</button>
     <button type="button" role="tab" [class.active]="tab() === 'staff'" (click)="show('staff')">Staff</button>
@@ -57,6 +58,24 @@
             }
           </tbody>
         </table>
+      </section>
+    }
+    @case ('analytics') {
+      <section>
+        <p class="hint">Last 30 days. Customer satisfaction is the share of thumbs-up on AI answers.</p>
+        <div class="tiles">
+          @if (summary(); as a) {
+            <div class="tile"><span class="value">{{ a.autoResolutionPercent ?? '—' }}{{ a.autoResolutionPercent != null ? '%' : '' }}</span><span class="label">Auto-resolved ({{ a.autoResolved }} of {{ a.resolved }} resolved tickets)</span></div>
+            <div class="tile"><span class="value">{{ duration(a.medianFirstReplySeconds) }}</span><span class="label">Median first reply (AI or agent)</span></div>
+            <div class="tile"><span class="value">{{ duration(a.medianFirstHumanResponseSeconds) }}</span><span class="label">Median first response from an agent</span></div>
+            <div class="tile"><span class="value">{{ a.tickets }}</span><span class="label">Tickets opened ({{ a.openNow }} still open)</span></div>
+          }
+          @if (answerStats(); as s) {
+            <div class="tile"><span class="value">{{ percent(s.helpfulVotes, s.votes) }}</span><span class="label">Customer satisfaction ({{ s.votes }} votes)</span></div>
+            <div class="tile"><span class="value">{{ percent(s.answeredWithoutHuman, s.answers) }}</span><span class="label">AI answers with no handover ({{ s.answers }} answers)</span></div>
+            <div class="tile"><span class="value">{{ s.p95LatencyMs }} ms</span><span class="label">AI answer time, 95th percentile</span></div>
+          }
+        </div>
       </section>
     }
     @case ('gaps') {

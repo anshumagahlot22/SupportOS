@@ -8,6 +8,8 @@ import {
   StaffUser,
   Suggestion,
   KnowledgeGap,
+  AnalyticsSummary,
+  AnswerStats,
   Approval,
   ApprovalDecision,
   ChatMessage,
@@ -111,5 +113,13 @@ export class ApiService {
 
   knowledgeGaps(days = 30): Observable<KnowledgeGap[]> {
     return this.http.get<KnowledgeGap[]>('/api/ai/kb/gaps', { params: { days } });
+  }
+
+  analytics(days = 30): Observable<AnalyticsSummary> {
+    return this.http.get<AnalyticsSummary>('/api/analytics/summary', { params: { days } });
+  }
+
+  answerStats(days = 30): Observable<AnswerStats> {
+    return this.http.get<AnswerStats>('/api/ai/stats', { params: { days } });
   }
 }

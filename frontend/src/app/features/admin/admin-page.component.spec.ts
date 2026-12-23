@@ -59,4 +59,23 @@ describe('AdminPageComponent', () => {
     create.flush({ code: 'EMAIL_TAKEN' }, { status: 409, statusText: 'Conflict' });
     expect(c.error()).toBe('That email already has an account.');
   });
+
+  it('shows the analytics tiles from both services', async () => {
+    const fixture = TestBed.createComponent(AdminPageComponent);
+    fixture.detectChanges();
+    backend.expectOne('/api/ai/kb/documents').flush([]);
+    fixture.componentInstance.show('analytics');
+    backend.expectOne((r) => r.url === '/api/analytics/summary').flush({
+      days: 30, tickets: 40, resolved: 20, autoResolved: 13, autoResolutionPercent: 65, medianFirstReplySeconds: 4,
+      medianFirstHumanResponseSeconds: 540, openNow: 20,
+    });
+    backend.expectOne((r) => r.url === '/api/ai/stats').flush({ answers: 50, answeredWithoutHuman: 38, p95LatencyMs: 640, helpfulVotes: 9, votes: 10 });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('65%');
+    expect(text).toContain('9 min');
+    expect(text).toContain('90%');
+    expect(text).toContain('76%');
+  });
 });

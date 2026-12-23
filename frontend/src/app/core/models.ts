@@ -151,3 +151,22 @@ export interface KnowledgeGap {
   lastAsked: string;
   closestSection: string | null;
 }
+
+export interface AnalyticsSummary {
+  days: number;
+  tickets: number;
+  resolved: number;
+  autoResolved: number;
+  autoResolutionPercent: number | null;
+  medianFirstReplySeconds: number | null;
+  medianFirstHumanResponseSeconds: number | null;
+  openNow: number;
+}
+
+export interface AnswerStats {
+  answers: number;
+  answeredWithoutHuman: number;
+  p95LatencyMs: number;
+  helpfulVotes: number;
+  votes: number;
+}
