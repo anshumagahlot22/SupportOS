@@ -29,6 +29,9 @@ export class ConversationComponent {
   readonly draft = signal('');
   readonly sending = signal(false);
   readonly error = signal<string | null>(null);
+  readonly suggesting = signal(false);
+  /** Where the suggested draft's facts came from, shown under the composer for the agent. */
+  readonly suggestionSources = signal<string[]>([]);
   readonly thinking = computed(() => this.ai()?.type === 'THINKING');
   readonly handedOver = computed(() => {
     const type = this.ai()?.type;
@@ -83,11 +86,30 @@ export class ConversationComponent {
       next: (m) => {
         this.add([m]);
         this.draft.set('');
+        this.suggestionSources.set([]);
         this.sending.set(false);
       },
       error: (e) => {
         this.error.set(e?.error?.message ?? 'Message not sent. Try again.');
         this.sending.set(false);
+      },
+    });
+  }
+
+  /** Agent console: fill the composer with an AI draft, without its [n] markers, to edit and send. */
+  suggest(): void {
+    if (this.suggesting()) return;
+    this.suggesting.set(true);
+    this.error.set(null);
+    this.api.suggestReply(this.messages()).subscribe({
+      next: (s) => {
+        this.suggesting.set(false);
+        this.draft.set(s.suggestion.replace(/\s?\[\d+\]/g, '').trim());
+        this.suggestionSources.set(s.citations.map((c) => (c.heading ? `${c.heading}` : c.title)));
+      },
+      error: () => {
+        this.suggesting.set(false);
+        this.error.set('No suggestion right now. Try again or write your own reply.');
       },
     });
   }

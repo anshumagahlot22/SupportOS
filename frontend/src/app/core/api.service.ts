@@ -6,6 +6,7 @@ import {
   KbDocument,
   Role,
   StaffUser,
+  Suggestion,
   Approval,
   ApprovalDecision,
   ChatMessage,
@@ -96,5 +97,10 @@ export class ApiService {
 
   auditLog(): Observable<AuditEntry[]> {
     return this.http.get<Page<AuditEntry>>('/api/tools/audit', { params: { size: 50 } }).pipe(map((p) => p.content));
+  }
+
+  suggestReply(messages: ChatMessage[]): Observable<Suggestion> {
+    const recent = messages.slice(-20).map((m) => ({ senderType: m.senderType, content: m.content }));
+    return this.http.post<Suggestion>('/api/ai/agent/suggest', { messages: recent });
   }
 }

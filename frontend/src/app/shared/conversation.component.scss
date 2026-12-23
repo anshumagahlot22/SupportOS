@@ -13,3 +13,5 @@
 .error { margin: .5rem 1rem 0; color: var(--danger); font-size: .9rem; }
 .composer { display: flex; gap: .5rem; padding: 1rem; border-top: 1px solid var(--border); }
 .composer textarea { flex: 1; resize: none; }
+.assist { display: flex; gap: .75rem; align-items: center; padding: .5rem 1rem 0; }
+.sources { color: var(--muted); font-size: .8rem; }

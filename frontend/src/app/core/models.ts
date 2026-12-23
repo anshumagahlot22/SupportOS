@@ -136,3 +136,9 @@ export interface AuditEntry {
   errorCode: string | null;
   durationMs: number;
 }
+
+export interface Suggestion {
+  suggestion: string;
+  citations: { marker: number; title: string; heading: string | null }[];
+  mode: 'generated' | 'extractive' | 'holding';
+}

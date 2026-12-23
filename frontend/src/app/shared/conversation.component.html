@@ -22,6 +22,16 @@
     <div class="error" role="alert">{{ error() }}</div>
   }
 
+  @if (!readOnly() && viewer() === 'agent') {
+    <div class="assist">
+      <button type="button" class="secondary" (click)="suggest()" [disabled]="suggesting()">
+        {{ suggesting() ? 'Drafting…' : 'Suggest a reply' }}
+      </button>
+      @if (suggestionSources().length) {
+        <span class="sources">Based on: {{ suggestionSources().join(', ') }}</span>
+      }
+    </div>
+  }
   @if (!readOnly()) {
     <form class="composer" (ngSubmit)="send()">
       <textarea
