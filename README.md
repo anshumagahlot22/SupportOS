@@ -162,7 +162,8 @@ cd frontend && npm install && npm start   # http://localhost:4200, proxies /api 
 - The HTTP interceptor adds the access token and, on a 401, refreshes it once and retries. Parallel requests share one refresh call, because the refresh token rotates and can only be used once.
 - The WebSocket sends the token in the STOMP CONNECT frame, re-subscribes after a reconnect and reloads the chat to catch anything missed. Messages are merged by id, so the POST response and the broadcast don't show twice.
 
-- **Admin page (`/admin`, admins only):** upload, list and remove knowledge-base documents (re-uploading the same file makes a new version), create agent and admin accounts, and read the tool audit log.
+- **Admin page (`/admin`, admins only):** an analytics tab (auto-resolution rate, first reply times, satisfaction), upload, list and remove knowledge-base documents (re-uploading the same file makes a new version), a knowledge-gaps tab, create agent and admin accounts, and read the tool audit log.
+- **Suggest a reply** in the agent console drafts a cited answer from the knowledge base for the agent to edit. Customers can give 👍 or 👎 on AI answers.
 
 ## End-to-end smoke test
 
@@ -171,6 +172,15 @@ With every service running (Compose, or each one locally), this drives a whole s
 ```bash
 cd e2e && npm install
 ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=... node smoke.mjs   # BASE_URL defaults to http://localhost:8080
+```
+
+## Load and quality checks
+
+```bash
+k6 run -e ADMIN_EMAIL=... -e ADMIN_PASSWORD=... e2e/load.js   # 35 virtual users, per-endpoint p95 thresholds
+scripts/perf/run.sh                                           # 200k tickets, query plans before and after the indexes
+cd ai-service && python scripts/eval_rag.py                   # 20 questions: hit@1, hit@3, answers correct
+cd ai-service && python scripts/bench_answers.py              # answer latency, cache off or on
 ```
 
 ## API (so far)
@@ -194,6 +204,9 @@ ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=... node smoke.mjs   # BASE_URL def
 | POST | `/api/ai/search` | agent, admin |
 | GET | `/api/ai/kb/documents` | agent, admin |
 | POST, DELETE | `/api/ai/kb/documents`, `/api/ai/kb/documents/upload` | admin |
+| POST | `/api/ai/agent/suggest` | agent, admin |
+| POST | `/api/ai/feedback` | customer |
+| GET | `/api/ai/kb/gaps`, `/api/ai/stats`, `/api/analytics/summary` | admin |
 
 ## Tests
 
@@ -203,6 +216,16 @@ cd ai-service && python -m pytest           # AI service, also uses Testcontaine
 cd frontend && npx ng test --watch=false    # Angular unit tests (Vitest)
 cd e2e && node smoke.mjs                    # end to end, against a running stack
 ```
+
+## Feature rounds
+
+Day 8 was three rounds of find a gap, build one feature and one optimisation, and measure. Full log with numbers: [docs/feature-rounds.md](docs/feature-rounds.md).
+
+| Round | Found | Built | Before → after |
+|---|---|---|---|
+| 1. User experience | Agents typed every reply; every FAQ paid for search and an LLM call | Suggested replies in the console; Redis semantic cache for confident answers, cleared on KB changes | Repeat question p50 608 ms → 6 ms |
+| 2. AI quality | Offline answer quoted the first sentence (earbuds got the 10-day rule); no record of failed questions | Best-sentence fallback; answer log, 👍/👎, Knowledge gaps tab; two doc fixes from the gaps | Eval answers correct 8/20 → 20/20 |
+| 3. Performance | Seq scan on the staff list at 200k tickets; FAQ p95 7.25 s under load; STOMP in the initial bundle; no dashboard | Analytics tab; two indexes; bigger AI thread pool; lazy STOMP; OnPush | Staff list 22.5 ms → 0.05 ms; FAQ p95 7.25 s → 1.99 s; bundle 86 → 82 kB gzipped |
 
 ## Releases
 

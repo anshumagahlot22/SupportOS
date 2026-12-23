@@ -1,7 +1,7 @@
 # Refunds and returns
 
 ## Return window
-Most items can be returned within 10 days of delivery. Electronics such as earbuds, chargers and smart watches have a 7-day return window. Items must be unused and in the original packaging with all tags and accessories.
+Most items, including clothes, shoes and home goods, can be returned within 10 days of delivery. Electronics such as earbuds, chargers and smart watches have a 7-day return window. Items must be unused and in the original packaging with all tags and accessories.
 
 Items that cannot be returned: innerwear, personal care products, gift cards and items marked "non-returnable" on the product page.
 

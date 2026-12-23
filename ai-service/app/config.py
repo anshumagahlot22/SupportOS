@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     ai_db_name: str = "ai_db"
     postgres_user: str = "supportos"
     postgres_password: str = "supportos"
+    db_pool_max: int = 20
 
     # Auth: same HS256 secret and issuer as auth-service
     jwt_secret: str = Field(min_length=32)
@@ -43,6 +44,15 @@ class Settings(BaseSettings):
     rerank_top_k: int = 5
     reranker: Literal["llm", "lexical"] = "llm"
     confidence_threshold: float = 0.55
+    # Semantic cache for confident knowledge-base answers (Redis vector search)
+    answer_cache_enabled: bool = True
+    answer_cache_distance: float = 0.08  # cosine distance; 0.08 is about 0.92 similarity
+    answer_cache_ttl_seconds: int = 24 * 3600
+    fake_llm_delay_ms: int = 0  # only for LLM_PROVIDER=fake: imitate a real model's latency in benchmarks
+
+    # Sync endpoints run in a thread pool. Almost all their time is spent waiting on the LLM, so
+    # the default of 40 threads per worker queues requests long before CPU or the DB are busy.
+    worker_threads: int = 200
 
     # Agent
     tools_api_url: str = "http://localhost:8083"

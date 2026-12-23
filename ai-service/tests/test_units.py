@@ -43,6 +43,12 @@ def test_invalid_citations_are_removed_and_coverage_measured():
     assert coverage == pytest.approx(1 / 3)
 
 
+def test_citation_after_the_full_stop_counts_for_that_sentence():
+    text, cited, coverage = validate_citations("Most items can be returned within 10 days. [1] Cards take a week.[2]", 3)
+    assert text == "Most items can be returned within 10 days [1]. Cards take a week [2]."
+    assert cited == [1, 2] and coverage == 1.0
+
+
 def test_confidence_rewards_grounded_clear_answers():
     strong = confidence_score(top_relevance=0.9, coverage=1.0, cited_relevance=0.9, margin=0.4)
     weak = confidence_score(top_relevance=0.4, coverage=0.3, cited_relevance=0.4, margin=0.0)

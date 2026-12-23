@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
@@ -11,6 +11,7 @@ const LABELS: Record<SenderType, string> = { CUSTOMER: 'Customer', AGENT: 'Suppo
 
 /** The live chat for one conversation, used by both the customer widget and the agent console. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-conversation',
   imports: [FormsModule, DatePipe],
   templateUrl: './conversation.component.html',
@@ -29,6 +30,11 @@ export class ConversationComponent {
   readonly draft = signal('');
   readonly sending = signal(false);
   readonly error = signal<string | null>(null);
+  readonly suggesting = signal(false);
+  /** Where the suggested draft's facts came from, shown under the composer for the agent. */
+  readonly suggestionSources = signal<string[]>([]);
+  /** Customer's thumbs on AI messages, by message id (true = helpful). */
+  readonly votes = signal<Record<string, boolean>>({});
   readonly thinking = computed(() => this.ai()?.type === 'THINKING');
   readonly handedOver = computed(() => {
     const type = this.ai()?.type;
@@ -83,11 +89,53 @@ export class ConversationComponent {
       next: (m) => {
         this.add([m]);
         this.draft.set('');
+        this.suggestionSources.set([]);
         this.sending.set(false);
       },
       error: (e) => {
         this.error.set(e?.error?.message ?? 'Message not sent. Try again.');
         this.sending.set(false);
+      },
+    });
+  }
+
+  /** Customer: thumbs up or down on an AI answer. The question sent along is the customer's last message before it. */
+  vote(message: ChatMessage, helpful: boolean): void {
+    const all = this.messages();
+    const index = all.findIndex((m) => m.id === message.id);
+    const question = all.slice(0, index).reverse().find((m) => m.senderType === 'CUSTOMER')?.content;
+    if (!question) return;
+    const previous = this.votes()[message.id];
+    this.votes.update((v) => ({ ...v, [message.id]: helpful }));
+    this.api
+      .sendFeedback({ messageId: message.id, conversationId: this.conversationId(), question, answer: message.content, helpful })
+      .subscribe({
+        error: () => {
+          this.votes.update((v) => {
+            const next = { ...v };
+            if (previous === undefined) delete next[message.id];
+            else next[message.id] = previous;
+            return next;
+          });
+          this.error.set('Your feedback did not go through. Please try again.');
+        },
+      });
+  }
+
+  /** Agent console: fill the composer with an AI draft, without its [n] markers, to edit and send. */
+  suggest(): void {
+    if (this.suggesting()) return;
+    this.suggesting.set(true);
+    this.error.set(null);
+    this.api.suggestReply(this.messages()).subscribe({
+      next: (s) => {
+        this.suggesting.set(false);
+        this.draft.set(s.suggestion.replace(/\s?\[\d+\]/g, '').trim());
+        this.suggestionSources.set(s.citations.map((c) => (c.heading ? `${c.heading}` : c.title)));
+      },
+      error: () => {
+        this.suggesting.set(false);
+        this.error.set('No suggestion right now. Try again or write your own reply.');
       },
     });
   }

@@ -52,7 +52,8 @@ def client(app_client):
     """Empty knowledge base and the default fake LLM for every test."""
     state = app_client.app.state
     with state.pool.connection() as conn:
-        conn.execute("TRUNCATE kb_documents, agent_approvals CASCADE")
+        conn.execute("TRUNCATE kb_documents, agent_approvals, answer_log, answer_feedback CASCADE")
+    state.answers.clear_cache()
     original_chat = state.answers._chat
     yield app_client
     state.answers._chat = original_chat

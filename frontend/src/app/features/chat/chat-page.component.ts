@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
@@ -7,6 +7,7 @@ import { ConversationComponent } from '../../shared/conversation.component';
 
 /** Customer support widget: their requests on the left, the live chat on the right. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-chat-page',
   imports: [FormsModule, DatePipe, ConversationComponent],
   templateUrl: './chat-page.component.html',

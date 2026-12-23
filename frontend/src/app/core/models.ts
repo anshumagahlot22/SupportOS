@@ -136,3 +136,37 @@ export interface AuditEntry {
   errorCode: string | null;
   durationMs: number;
 }
+
+export interface Suggestion {
+  suggestion: string;
+  citations: { marker: number; title: string; heading: string | null }[];
+  mode: 'generated' | 'extractive' | 'holding';
+}
+
+export interface KnowledgeGap {
+  question: string;
+  times: number;
+  handovers: number;
+  thumbsDown: number;
+  lastAsked: string;
+  closestSection: string | null;
+}
+
+export interface AnalyticsSummary {
+  days: number;
+  tickets: number;
+  resolved: number;
+  autoResolved: number;
+  autoResolutionPercent: number | null;
+  medianFirstReplySeconds: number | null;
+  medianFirstHumanResponseSeconds: number | null;
+  openNow: number;
+}
+
+export interface AnswerStats {
+  answers: number;
+  answeredWithoutHuman: number;
+  p95LatencyMs: number;
+  helpfulVotes: number;
+  votes: number;
+}

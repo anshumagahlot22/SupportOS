@@ -1,0 +1,22 @@
+[
+  {"q": "How many days do I have to return earbuds?", "heading": "Refunds and returns > Return window", "facts": ["7"]},
+  {"q": "What is the return window for clothes?", "heading": "Refunds and returns > Return window", "facts": ["10 days"]},
+  {"q": "Can I return a gift card?", "heading": "Refunds and returns > Return window", "facts": ["gift cards"]},
+  {"q": "Is there a pickup charge for returns?", "heading": "Refunds and returns > How to start a return", "facts": ["no pickup charge"]},
+  {"q": "When will my UPI refund arrive?", "heading": "Refunds and returns > Refund timelines", "facts": ["1 to 2 business days"]},
+  {"q": "How long do card refunds take?", "heading": "Refunds and returns > Refund timelines", "facts": ["5 to 7"]},
+  {"q": "I paid cash on delivery, how do I get my refund?", "heading": "Refunds and returns > Refund timelines", "facts": ["Wallet"]},
+  {"q": "My item arrived damaged, what should I do?", "heading": "Refunds and returns > Damaged or wrong item", "facts": ["48 hours"]},
+  {"q": "Do I get delivery charges back if I return part of my order?", "heading": "Refunds and returns > Partial refunds", "facts": ["whole order"]},
+  {"q": "How fast is delivery to Pune?", "heading": "Shipping and delivery > Delivery times", "facts": ["1 to 3 days"]},
+  {"q": "Is delivery free?", "heading": "Shipping and delivery > Delivery charges", "facts": ["499"]},
+  {"q": "Can I change my delivery address after the order ships?", "heading": "Shipping and delivery > Changing the address", "facts": ["cannot be changed"]},
+  {"q": "My order is late, what happens now?", "heading": "Shipping and delivery > Delayed orders", "facts": ["2 days"]},
+  {"q": "Money was deducted but my payment failed", "heading": "Payments and SupportOS Wallet > Payment failed but money deducted", "facts": ["5 to 7"]},
+  {"q": "Does wallet cashback expire?", "heading": "Payments and SupportOS Wallet > SupportOS Wallet", "facts": ["90 days"]},
+  {"q": "Is there a fee for cash on delivery?", "heading": "Payments and SupportOS Wallet > Cash on delivery", "facts": ["20"]},
+  {"q": "How do I delete my account?", "heading": "Account and security > Deleting your account", "facts": ["14 days"]},
+  {"q": "What are your phone support hours?", "heading": "Account and security > Support hours", "facts": ["9 AM to 9 PM"]},
+  {"q": "Who won the cricket world cup?", "heading": null, "facts": []},
+  {"q": "Can you recommend a good laptop?", "heading": null, "facts": []}
+]

@@ -29,7 +29,7 @@ public class GatewayConfig {
         String ai = props.gateway().aiServiceUri();
         return builder.routes()
                 .route("auth-service", r -> r.path("/api/auth/**", "/api/admin/users/**").uri(auth))
-                .route("ticket-service", r -> r.path("/api/tickets/**", "/api/conversations/**").uri(ticket))
+                .route("ticket-service", r -> r.path("/api/tickets/**", "/api/conversations/**", "/api/analytics/**").uri(ticket))
                 // WebSocket upgrade requests on an http:// route are proxied as ws:// by the gateway.
                 .route("ticket-chat", r -> r.path("/ws/**").uri(ticket))
                 .route("tools-api", r -> r.path("/api/tools/**").uri(tools))

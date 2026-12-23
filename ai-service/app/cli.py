@@ -17,13 +17,19 @@ def main(argv: list[str]) -> int:
     pool = create_pool(settings)
     try:
         migrate(pool, settings)
-        service = IngestService(KnowledgeBaseRepository(pool), create_embedder(settings), settings)
+        embedder = create_embedder(settings)
+        service = IngestService(KnowledgeBaseRepository(pool), embedder, settings)
+        changed = False
         for path in sorted(Path(argv[1]).glob("*.md")):
             text = path.read_text(encoding="utf-8")
             first = text.lstrip().splitlines()[0] if text.strip() else path.stem
             title = first.lstrip("# ").strip() if first.startswith("#") else path.stem.replace("-", " ").title()
             result = service.ingest(title, path.name, text)
+            changed = changed or result.status != "unchanged"
             print(f"{result.status:9} {path.name} ({result.document.chunk_count} chunks, v{result.document.version})")
+        if changed and settings.answer_cache_enabled:
+            from app.rag.cache import AnswerCache
+            AnswerCache(settings, embedder).clear()  # cached answers may cite the old text
     finally:
         pool.close()
     return 0

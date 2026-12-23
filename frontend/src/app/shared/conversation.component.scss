@@ -13,3 +13,8 @@
 .error { margin: .5rem 1rem 0; color: var(--danger); font-size: .9rem; }
 .composer { display: flex; gap: .5rem; padding: 1rem; border-top: 1px solid var(--border); }
 .composer textarea { flex: 1; resize: none; }
+.assist { display: flex; gap: .75rem; align-items: center; padding: .5rem 1rem 0; }
+.sources { color: var(--muted); font-size: .8rem; }
+.feedback { display: flex; gap: .25rem; margin-top: .2rem; }
+.thumb { background: none; border: 1px solid transparent; padding: 0 .3rem; opacity: .5; cursor: pointer; }
+.thumb.on { opacity: 1; border-color: var(--border); border-radius: 4px; }

@@ -6,6 +6,10 @@ import {
   KbDocument,
   Role,
   StaffUser,
+  Suggestion,
+  KnowledgeGap,
+  AnalyticsSummary,
+  AnswerStats,
   Approval,
   ApprovalDecision,
   ChatMessage,
@@ -96,5 +100,26 @@ export class ApiService {
 
   auditLog(): Observable<AuditEntry[]> {
     return this.http.get<Page<AuditEntry>>('/api/tools/audit', { params: { size: 50 } }).pipe(map((p) => p.content));
+  }
+
+  suggestReply(messages: ChatMessage[]): Observable<Suggestion> {
+    const recent = messages.slice(-20).map((m) => ({ senderType: m.senderType, content: m.content }));
+    return this.http.post<Suggestion>('/api/ai/agent/suggest', { messages: recent });
+  }
+
+  sendFeedback(vote: { messageId: string; conversationId: string; question: string; answer: string; helpful: boolean }): Observable<void> {
+    return this.http.post<void>('/api/ai/feedback', vote);
+  }
+
+  knowledgeGaps(days = 30): Observable<KnowledgeGap[]> {
+    return this.http.get<KnowledgeGap[]>('/api/ai/kb/gaps', { params: { days } });
+  }
+
+  analytics(days = 30): Observable<AnalyticsSummary> {
+    return this.http.get<AnalyticsSummary>('/api/analytics/summary', { params: { days } });
+  }
+
+  answerStats(days = 30): Observable<AnswerStats> {
+    return this.http.get<AnswerStats>('/api/ai/stats', { params: { days } });
   }
 }
