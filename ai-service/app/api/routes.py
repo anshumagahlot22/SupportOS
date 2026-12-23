@@ -2,12 +2,12 @@ import json
 from pathlib import PurePath
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 
 from app.agent.tools import acting_as
 from app.api.schemas import (AgentAction, AgentChatIn, AgentChatOut, AnswerIn, ApprovalDecisionIn,
-                             ApprovalDecisionOut, ApprovalOut, PendingApproval, SuggestIn, SuggestOut, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
+                             ApprovalDecisionOut, ApprovalOut, PendingApproval, SuggestIn, SuggestOut, FeedbackIn, GapOut, AnswerStatsOut, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
                              SearchHit, SearchIn)
 from app.errors import ApiException
 from app.kb.repository import DocumentRow
@@ -195,3 +195,27 @@ def suggest_reply(body: SuggestIn, request: Request, _: CurrentUser = Depends(re
     """A draft reply for the agent console. The agent edits and sends it; nothing is sent from here."""
     s = request.app.state.suggest.suggest([{"senderType": m.sender_type, "content": m.content} for m in body.messages])
     return SuggestOut(suggestion=s.text, citations=_citations(s.citations), mode=s.mode)
+
+
+@router.post("/feedback", status_code=status.HTTP_204_NO_CONTENT)
+def answer_feedback(body: FeedbackIn, request: Request, user: CurrentUser = Depends(require_roles(Role.CUSTOMER))):
+    """Thumbs up or down on an AI chat message, from the customer who got it."""
+    request.app.state.quality.record_feedback(body.message_id, str(user.user_id), body.conversation_id,
+                                              body.question, body.answer, body.helpful)
+
+
+@router.get("/kb/gaps", response_model=list[GapOut], response_model_by_alias=True)
+def knowledge_gaps(request: Request, days: int = Query(30, ge=1, le=365),
+                   _: CurrentUser = Depends(require_roles(Role.ADMIN))):
+    """Questions the knowledge base did not answer well, most frequent first."""
+    return [GapOut(question=g.question, times=g.times, handovers=g.handovers, thumbs_down=g.thumbs_down,
+                   last_asked=g.last_asked, closest_section=g.closest_section)
+            for g in request.app.state.quality.gaps(days)]
+
+
+@router.get("/stats", response_model=AnswerStatsOut, response_model_by_alias=True)
+def answer_stats(request: Request, days: int = Query(30, ge=1, le=365),
+                 _: CurrentUser = Depends(require_roles(Role.ADMIN))):
+    q = request.app.state.quality
+    up, votes = q.csat(days)
+    return AnswerStatsOut(**q.answer_stats(days), helpful_votes=up, votes=votes)

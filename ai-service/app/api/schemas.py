@@ -145,3 +145,28 @@ class SuggestOut(CamelModel):
     suggestion: str
     citations: list[CitationOut]
     mode: str
+
+
+class FeedbackIn(CamelModel):
+    message_id: str = Field(min_length=1, max_length=100)
+    conversation_id: str = Field(min_length=1, max_length=100)
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=4000)
+    helpful: bool
+
+
+class GapOut(CamelModel):
+    question: str
+    times: int
+    handovers: int
+    thumbs_down: int
+    last_asked: datetime
+    closest_section: str | None
+
+
+class AnswerStatsOut(CamelModel):
+    answers: int
+    answered_without_human: int
+    p95_latency_ms: int
+    helpful_votes: int
+    votes: int
