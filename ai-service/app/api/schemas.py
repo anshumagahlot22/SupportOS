@@ -130,3 +130,18 @@ class ApprovalDecisionOut(CamelModel):
     approval: ApprovalOut
     customer_reply: str = Field(description="What the agent tells the customer; the agent console posts it to the chat")
     actions: list[AgentAction]
+
+
+class SuggestMessage(CamelModel):
+    sender_type: str = Field(pattern="^(CUSTOMER|AGENT|AI|SYSTEM)$")
+    content: str = Field(max_length=4000)
+
+
+class SuggestIn(CamelModel):
+    messages: list[SuggestMessage] = Field(max_length=50)
+
+
+class SuggestOut(CamelModel):
+    suggestion: str
+    citations: list[CitationOut]
+    mode: str

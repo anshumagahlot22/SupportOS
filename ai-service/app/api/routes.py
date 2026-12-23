@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from app.agent.tools import acting_as
 from app.api.schemas import (AgentAction, AgentChatIn, AgentChatOut, AnswerIn, ApprovalDecisionIn,
-                             ApprovalDecisionOut, ApprovalOut, PendingApproval, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
+                             ApprovalDecisionOut, ApprovalOut, PendingApproval, SuggestIn, SuggestOut, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
                              SearchHit, SearchIn)
 from app.errors import ApiException
 from app.kb.repository import DocumentRow
@@ -30,6 +30,8 @@ def _snippet(text: str, limit: int = 240) -> str:
 def ingest_document(body: DocumentIn, request: Request, response: Response,
                     _: CurrentUser = Depends(require_roles(Role.ADMIN))):
     result = request.app.state.ingest.ingest(body.title, body.source or body.title, body.content)
+    if result.status != "unchanged":
+        request.app.state.answers.clear_cache()  # cached answers may cite the old text
     if result.status != "created":
         response.status_code = status.HTTP_200_OK
     return IngestOut(status=result.status, document=_doc(result.document))
@@ -50,6 +52,8 @@ def upload_document(request: Request, response: Response, file: UploadFile = Fil
     except UnicodeDecodeError:
         raise ApiException(400, "INVALID_ENCODING", "File must be UTF-8 text")
     result = request.app.state.ingest.ingest(title or PurePath(name).stem.replace("-", " ").title(), name, content)
+    if result.status != "unchanged":
+        request.app.state.answers.clear_cache()
     if result.status != "created":
         response.status_code = status.HTTP_200_OK
     return IngestOut(status=result.status, document=_doc(result.document))
@@ -64,6 +68,7 @@ def list_documents(request: Request, _: CurrentUser = Depends(require_roles(Role
 def delete_document(document_id: UUID, request: Request, _: CurrentUser = Depends(require_roles(Role.ADMIN))):
     if not request.app.state.repo.delete_document(document_id):
         raise ApiException(404, "NOT_FOUND", "Document not found")
+    request.app.state.answers.clear_cache()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -183,3 +188,10 @@ def decide_approval(approval_id: UUID, body: ApprovalDecisionIn, request: Reques
                                         refund.get("refundId") if ok else None)
     return ApprovalDecisionOut(approval=_approval_out(state_.approvals.get(decided.id)),
                                customer_reply=result.get("reply") or "", actions=_actions(result))
+
+
+@router.post("/agent/suggest", response_model=SuggestOut, response_model_by_alias=True)
+def suggest_reply(body: SuggestIn, request: Request, _: CurrentUser = Depends(require_roles(Role.AGENT, Role.ADMIN))):
+    """A draft reply for the agent console. The agent edits and sends it; nothing is sent from here."""
+    s = request.app.state.suggest.suggest([{"senderType": m.sender_type, "content": m.content} for m in body.messages])
+    return SuggestOut(suggestion=s.text, citations=_citations(s.citations), mode=s.mode)

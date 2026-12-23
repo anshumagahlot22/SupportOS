@@ -18,6 +18,8 @@ from app.kb.ingest import IngestService
 from app.kb.repository import KnowledgeBaseRepository
 from app.llm.client import create_chat
 from app.rag.answer import AnswerService
+from app.rag.cache import AnswerCache
+from app.rag.suggest import SuggestService
 from app.search.hybrid import HybridSearcher
 from app.search.rerank import LexicalReranker, LlmReranker
 
@@ -35,7 +37,9 @@ def wire(app: FastAPI, settings: Settings) -> None:
     s = app.state
     s.settings, s.pool, s.repo, s.searcher, s.reranker, s.chat = settings, pool, repo, searcher, reranker, chat
     s.ingest = IngestService(repo, embedder, settings)
-    s.answers = AnswerService(searcher, reranker, chat, settings)
+    cache = AnswerCache(settings, embedder) if settings.answer_cache_enabled else None
+    s.answers = AnswerService(searcher, reranker, chat, settings, cache)
+    s.suggest = SuggestService(searcher, reranker, chat, settings)
     s.tools = ToolsApiClient(settings)
     s.approvals = ApprovalRepository(pool)
     s.agent = SupportAgent(IntentClassifier(chat), s.tools, s.answers, settings,
