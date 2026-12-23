@@ -64,6 +64,8 @@ def validate_citations(text: str, source_count: int) -> tuple[str, list[int], fl
             return m.group(0)
         return ""  # a made-up source number is removed rather than shown to the customer
 
+    # "...delivery. [1]" -> "...delivery [1]." so a citation after the full stop counts for its sentence
+    text = re.sub(r"([.!?])\s*((?:\[\d{1,2}\]\s*)+)", lambda m: " " + m.group(2).strip() + m.group(1) + " ", text)
     cleaned = re.sub(r"\s+([.,!?])", r"\1", _MARKER.sub(keep, text)).strip()
     sentences = [s for s in _SENTENCE.split(cleaned) if s.strip()]
     covered = sum(1 for s in sentences if _MARKER.search(s))
