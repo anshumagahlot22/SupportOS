@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
@@ -11,6 +11,7 @@ const LABELS: Record<SenderType, string> = { CUSTOMER: 'Customer', AGENT: 'Suppo
 
 /** The live chat for one conversation, used by both the customer widget and the agent console. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-conversation',
   imports: [FormsModule, DatePipe],
   templateUrl: './conversation.component.html',

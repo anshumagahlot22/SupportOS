@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
@@ -10,6 +10,7 @@ import { ApprovalsPanelComponent } from './approvals-panel.component';
 
 /** Agent console: ticket queue, the selected ticket's chat and controls, and refund approvals. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-console-page',
   imports: [DatePipe, FormsModule, ConversationComponent, ApprovalsPanelComponent],
   templateUrl: './console-page.component.html',

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,6 +8,7 @@ import { Approval } from '../../core/models';
 
 /** Refunds the AI agent asked a person to approve. Polled every 15 seconds. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-approvals-panel',
   imports: [DecimalPipe, DatePipe, FormsModule],
   templateUrl: './approvals-panel.component.html',
