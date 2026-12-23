@@ -66,8 +66,12 @@ class FakeChat:
     """Deterministic stand-in for tests and offline demos: echoes the first sentence of source [1]."""
 
     name: str = "fake"
+    delay_ms: int = 0  # imitate a hosted model's latency in benchmarks
 
     def complete(self, messages: list[dict], *, max_tokens: int = 512, json_mode: bool = False) -> str:
+        if self.delay_ms:
+            import time
+            time.sleep(self.delay_ms / 1000)
         prompt = messages[-1]["content"]
         match = re.search(r"\[1\][^\n]*\n(.+?)(?:\n\[2\]|\nQuestion:)", prompt, re.S)
         if not match:
@@ -78,7 +82,7 @@ class FakeChat:
 
 def create_chat(settings: Settings) -> ChatModel:
     if settings.llm_provider == "fake":
-        return FakeChat()
+        return FakeChat(delay_ms=settings.fake_llm_delay_ms)
     groq = OpenAICompatibleChat("groq", settings.groq_base_url, settings.groq_model,
                                 settings.groq_api_key, settings.llm_timeout_seconds)
     ollama = OpenAICompatibleChat("ollama", settings.ollama_base_url.rstrip("/") + "/v1",

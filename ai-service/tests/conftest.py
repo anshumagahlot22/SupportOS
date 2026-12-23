@@ -53,6 +53,7 @@ def client(app_client):
     state = app_client.app.state
     with state.pool.connection() as conn:
         conn.execute("TRUNCATE kb_documents, agent_approvals CASCADE")
+    state.answers.clear_cache()
     original_chat = state.answers._chat
     yield app_client
     state.answers._chat = original_chat

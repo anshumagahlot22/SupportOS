@@ -40,6 +40,11 @@ class Answer:
     signals: dict = field(default_factory=dict)
 
 
+def extractive_snippet(candidate: Candidate, question: str) -> str:
+    """The passage text shown when no LLM is available: its first sentence, for now."""
+    return _SENTENCE.split(candidate.content.strip())[0]
+
+
 def build_prompt(question: str, sources: list[Candidate]) -> str:
     blocks = []
     for i, c in enumerate(sources, start=1):
@@ -86,19 +91,38 @@ def confidence_score(top_relevance: float, coverage: float, cited_relevance: flo
 
 
 class AnswerService:
-    def __init__(self, searcher: HybridSearcher, reranker: Reranker, chat: ChatModel, settings: Settings):
+    def __init__(self, searcher: HybridSearcher, reranker: Reranker, chat: ChatModel, settings: Settings,
+                 cache=None):
         self._searcher = searcher
         self._reranker = reranker
         self._chat = chat
         self._settings = settings
+        self._cache = cache  # AnswerCache or None
 
     def answer(self, question: str) -> Answer:
         started = time.monotonic()
+        vector = None
+        if self._cache is not None:
+            hit, vector = self._cache.get(question)
+            if hit is not None:
+                citations = [Citation(m, c) for m, c in self._cache.citations_from(hit)]
+                return Answer(hit["answer"], citations, hit["confidence"], False, "generated", "cache",
+                              int((time.monotonic() - started) * 1000),
+                              {"cache": "hit", "cacheDistance": round(hit["distance"], 4)})
         candidates = self._searcher.search(question, self._settings.search_candidates)
         sources = self._reranker.rerank(question, candidates, self._settings.rerank_top_k)
         result = self._answer_from(question, sources)
+        if self._cache is not None:
+            result.signals["cache"] = "miss"
+            if result.mode == "generated" and not result.needs_human and result.citations:
+                self._cache.put(question, vector, result.answer, result.confidence,
+                                [(c.marker, c.candidate) for c in result.citations])
         result.latency_ms = int((time.monotonic() - started) * 1000)
         return result
+
+    def clear_cache(self) -> None:
+        if self._cache is not None:
+            self._cache.clear()
 
     def _answer_from(self, question: str, sources: list[Candidate]) -> Answer:
         top = sources[0].relevance if sources else 0.0
@@ -115,7 +139,7 @@ class AnswerService:
         except LlmUnavailable:
             # Degraded mode: show the best passage word for word, never mark it as certain
             best = sources[0]
-            snippet = _SENTENCE.split(best.content.strip())[0]
+            snippet = extractive_snippet(best, question)
             confidence = round(min(0.5, 0.5 * top), 2)
             signals["fallback"] = "llm_unavailable"
             return Answer(f"{snippet} [1]", [Citation(1, best)], confidence, True, "extractive", signals=signals)

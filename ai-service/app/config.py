@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     rerank_top_k: int = 5
     reranker: Literal["llm", "lexical"] = "llm"
     confidence_threshold: float = 0.55
+    # Semantic cache for confident knowledge-base answers (Redis vector search)
+    answer_cache_enabled: bool = True
+    answer_cache_distance: float = 0.08  # cosine distance; 0.08 is about 0.92 similarity
+    answer_cache_ttl_seconds: int = 24 * 3600
+    fake_llm_delay_ms: int = 0  # only for LLM_PROVIDER=fake: imitate a real model's latency in benchmarks
 
     # Agent
     tools_api_url: str = "http://localhost:8083"
