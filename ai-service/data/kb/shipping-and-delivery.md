@@ -14,7 +14,7 @@ Delivery is free on orders above ₹499. Below that, a ₹40 delivery charge app
 Open My Orders and tap Track. You get SMS and email updates when the order is packed, shipped, out for delivery and delivered. Tracking links can take up to 24 hours to show movement after the order ships.
 
 ## Delayed orders
-If an order is more than 2 days past its promised delivery date, contact support. We will check with the courier partner and, if the parcel is lost, send a replacement or a full refund.
+If an order is late by more than 2 days past its promised delivery date, contact support. We will check with the courier partner and, if the parcel is lost, send a replacement or a full refund.
 
 ## Changing the address
 The delivery address can be changed from My Orders until the order is shipped. After it ships, the address cannot be changed, but you can ask the courier to hold the parcel at the nearest hub for 3 days.
