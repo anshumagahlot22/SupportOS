@@ -150,9 +150,9 @@ class AnswerService:
 
     def _answer(self, question: str) -> Answer:
         started = time.monotonic()
-        vector = None
+        vector, generation = None, -1
         if self._cache is not None:
-            hit, vector = self._cache.get(question)
+            hit, vector, generation = self._cache.get(question)
             if hit is not None:
                 citations = [Citation(m, c) for m, c in self._cache.citations_from(hit)]
                 return Answer(hit["answer"], citations, hit["confidence"], False, "generated", "cache",
@@ -164,8 +164,10 @@ class AnswerService:
         if self._cache is not None:
             result.signals["cache"] = "miss"
             if result.mode == "generated" and not result.needs_human and result.citations:
-                self._cache.put(question, vector, result.answer, result.confidence,
-                                [(c.marker, c.candidate) for c in result.citations])
+                stored = self._cache.put(question, vector, result.answer, result.confidence,
+                                         [(c.marker, c.candidate) for c in result.citations], generation)
+                if not stored:
+                    result.signals["cache"] = "skipped"
         result.latency_ms = int((time.monotonic() - started) * 1000)
         return result
 
