@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,10 +31,15 @@ public class ConversationController {
         this.tickets = tickets;
     }
 
+    /**
+     * Messages oldest first. With {@code latest=true} the page is counted from the newest end, so
+     * page 0 is the most recent messages (still oldest first): what a chat window needs.
+     */
     @GetMapping("/{id}/messages")
     public Page<MessageResponse> messages(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID id,
+                                          @RequestParam(defaultValue = "false") boolean latest,
                                           @PageableDefault(size = 50) Pageable pageable) {
-        return tickets.messages(user, id, pageable);
+        return latest ? tickets.latestMessages(user, id, pageable) : tickets.messages(user, id, pageable);
     }
 
     @PostMapping("/{id}/messages")

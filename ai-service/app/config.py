@@ -56,6 +56,7 @@ class Settings(BaseSettings):
 
     # Agent
     tools_api_url: str = "http://localhost:8083"
+    ticket_service_url: str = "http://localhost:8082"
     agent_user_id: str = "00000000-0000-0000-0000-0000000a1a01"  # identity the agent uses at tools-api
     agent_auto_refund_limit: float = 2000.0  # rupees the agent may refund without a human approving
     agent_max_steps: int = 12  # LangGraph recursion limit, a guard against loops

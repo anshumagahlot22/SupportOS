@@ -22,30 +22,46 @@ class AnswerCache:
         from redisvl.extensions.cache.llm import SemanticCache
         from redisvl.utils.vectorize import CustomTextVectorizer
 
+        import redis
+
         dim = settings.embedding_dim
         self._embedder = embedder
+        self._redis = redis.Redis.from_url(settings.redis_url)
+        # outside the cache's own key prefix, which clear() deletes
+        self._generation_key = "supportos:answer_cache_generation"
         # Vectors are always passed in explicitly; this vectorizer only tells redisvl the size.
         sizing = CustomTextVectorizer(embed=lambda _text: [0.0] * dim)
         self._cache = SemanticCache(name="supportos_answers", redis_url=settings.redis_url,
                                     distance_threshold=settings.answer_cache_distance,
                                     ttl=settings.answer_cache_ttl_seconds, vectorizer=sizing)
 
+    def generation(self) -> int:
+        try:
+            return int(self._redis.get(self._generation_key) or 0)
+        except Exception as e:
+            log.warning("Answer cache generation read failed: %s", type(e).__name__)
+            return -1  # unknown: put() will refuse to store
+
     def get(self, question: str):
-        """Returns (answer dict, query vector). The vector is reused by put() on a miss."""
+        """Returns (answer dict, query vector, generation). put() reuses the last two on a miss."""
+        generation = self.generation()
         vector = self._embedder.embed_query(question)
         try:
             hits = self._cache.check(vector=vector, num_results=1, return_fields=["response", "metadata"])
         except Exception as e:  # a cache must never break answering
             log.warning("Answer cache read failed: %s", type(e).__name__)
-            return None, vector
+            return None, vector, generation
         if not hits:
-            return None, vector
+            return None, vector, generation
         data = json.loads(hits[0]["response"])
         data["distance"] = float(hits[0].get("vector_distance", 0.0))
-        return data, vector
+        return data, vector, generation
 
     def put(self, question: str, vector: list[float], answer: str, confidence: float,
-            citations: list[tuple[int, Candidate]]) -> None:
+            citations: list[tuple[int, Candidate]], generation: int) -> bool:
+        """Stores the answer unless the knowledge base changed since get(). True if stored."""
+        if generation < 0 or self.generation() != generation:
+            return False
         payload = {
             "answer": answer,
             "confidence": confidence,
@@ -55,11 +71,14 @@ class AnswerCache:
         }
         try:
             self._cache.store(prompt=question, response=json.dumps(payload), vector=vector)
+            return True
         except Exception as e:
             log.warning("Answer cache write failed: %s", type(e).__name__)
+            return False
 
     def clear(self) -> None:
         try:
+            self._redis.incr(self._generation_key)  # first, so an answer in flight can't be stored after
             self._cache.clear()
         except Exception as e:
             log.warning("Answer cache clear failed: %s", type(e).__name__)

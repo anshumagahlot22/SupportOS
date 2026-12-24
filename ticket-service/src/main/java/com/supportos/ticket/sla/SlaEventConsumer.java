@@ -60,6 +60,12 @@ public class SlaEventConsumer {
                     for (SlaKind kind : SlaKind.values()) {
                         timers.cancel(kind, event.ticketId());
                     }
+                } else if (FINISHED.contains(event.detail()) && event.priority() != null) {
+                    // Reopened (detail holds the previous status): the resolution clock starts again
+                    // from the reopen. The first response already happened, so that timer stays off.
+                    TicketPriority priority = TicketPriority.valueOf(event.priority());
+                    timers.schedule(SlaKind.RESOLUTION, event.ticketId(),
+                            event.occurredAt().plus(props.target(SlaKind.RESOLUTION, priority)));
                 }
             }
             default -> { }

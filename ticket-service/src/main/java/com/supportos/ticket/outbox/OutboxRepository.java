@@ -21,5 +21,9 @@ public interface OutboxRepository extends JpaRepository<OutboxEvent, UUID> {
             """, nativeQuery = true)
     List<OutboxEvent> lockNextBatch(int limit);
 
+    /** True if this transaction now holds the relay lock; it is released at commit or rollback. */
+    @Query(value = "SELECT pg_try_advisory_xact_lock(:key)", nativeQuery = true)
+    boolean tryRelayLock(long key);
+
     long countByPublishedAtIsNull();
 }

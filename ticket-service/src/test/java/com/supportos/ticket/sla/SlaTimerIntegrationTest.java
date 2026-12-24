@@ -16,6 +16,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -114,6 +115,35 @@ class SlaTimerIntegrationTest extends IntegrationTestBase {
         Thread.sleep(3000);
         assertThat(timers.dueAt(SlaKind.RESOLUTION, ticketId)).isEmpty();
         assertThat(timers.dueAt(SlaKind.FIRST_RESPONSE, ticketId)).isEmpty();
+    }
+
+    /**
+     * Bug round 4 (ticket lifecycle and SLA): resolving cancels both timers, but reopening a
+     * resolved ticket started none, so a reopened ticket could never breach its SLA.
+     */
+    @Test
+    void reopenedTicketGetsANewResolutionTimer() throws Exception {
+        UUID ticketId = openTicket();
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> timers.dueAt(SlaKind.RESOLUTION, ticketId).isPresent());
+
+        changeStatus(ticketId, "RESOLVED");
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> timers.dueAt(SlaKind.RESOLUTION, ticketId).isEmpty());
+
+        Instant reopenedAt = Instant.now();
+        changeStatus(ticketId, "WAITING_ON_AGENT");
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> timers.dueAt(SlaKind.RESOLUTION, ticketId).isPresent());
+        assertThat(timers.dueAt(SlaKind.RESOLUTION, ticketId).orElseThrow())
+                .isAfterOrEqualTo(reopenedAt.plus(Duration.ofMinutes(59)));
+        assertThat(timers.dueAt(SlaKind.FIRST_RESPONSE, ticketId)).isEmpty();
+    }
+
+    private void changeStatus(UUID ticketId, String next) throws Exception {
+        mvc.perform(patch("/api/tickets/{id}/status", ticketId).header("Authorization", bearer(agent))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"" + next + "\"}"))
+                .andExpect(status().isOk());
     }
 
     private UUID openTicket() throws Exception {

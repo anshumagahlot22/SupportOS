@@ -21,7 +21,9 @@ describe('ConversationComponent (agent)', () => {
     fixture.componentRef.setInput('conversationId', 'conv-1');
     fixture.componentRef.setInput('viewer', 'agent');
     fixture.detectChanges();
-    backend.expectOne((r) => r.url === '/api/conversations/conv-1/messages').flush({
+    const history = backend.expectOne((r) => r.url === '/api/conversations/conv-1/messages');
+    expect(history.request.params.get('latest')).toBe('true');
+    history.flush({
       content: [{ id: 'm1', conversationId: 'conv-1', senderType: 'CUSTOMER', senderId: null, content: 'Can I return earbuds?', createdAt: '2026-12-24T10:00:00Z' }],
       page: {},
     });
@@ -36,7 +38,7 @@ describe('ConversationComponent (agent)', () => {
   });
 
 
-  it('sends a thumbs-down with the customer question that the AI answered', async () => {
+  it('sends a thumbs-down with only the message and conversation ids', async () => {
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
       providers: [
@@ -58,7 +60,7 @@ describe('ConversationComponent (agent)', () => {
 
     fixture.componentInstance.vote(ai as never, false);
     const req = backend.expectOne('/api/ai/feedback');
-    expect(req.request.body).toEqual({ messageId: 'm2', conversationId: 'conv-2', question: 'Can I return a shirt?', answer: 'Electronics have 7 days.', helpful: false });
+    expect(req.request.body).toEqual({ messageId: 'm2', conversationId: 'conv-2', helpful: false });
     req.flush(null);
     expect(fixture.componentInstance.votes()).toEqual({ m2: false });
   });
