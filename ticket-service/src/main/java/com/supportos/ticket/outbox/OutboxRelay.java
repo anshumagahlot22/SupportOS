@@ -16,6 +16,10 @@ import java.util.concurrent.TimeUnit;
  * Polls the outbox and publishes to Kafka, keyed by ticket id. Delivery is at-least-once:
  * if the app dies after the send but before the commit, the row is sent again, which is why
  * every event carries an eventId that consumers deduplicate on.
+ *
+ * <p>Only one instance publishes at a time (a Postgres advisory lock held for the transaction).
+ * SKIP LOCKED alone let a second instance send a ticket's later events while the first was still
+ * sending the earlier ones, so Kafka got them out of order.
  */
 @Component
 @ConditionalOnProperty(name = "supportos.outbox.relay-enabled", havingValue = "true", matchIfMissing = true)
@@ -23,6 +27,8 @@ public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
     private static final int BATCH_SIZE = 100;
+    /** Postgres advisory lock that lets one relay publish at a time across all instances. */
+    public static final long RELAY_LOCK_KEY = 727_001L;
 
     private final OutboxRepository outbox;
     private final KafkaTemplate<String, String> kafka;
@@ -36,6 +42,9 @@ public class OutboxRelay {
     @Scheduled(fixedDelayString = "${supportos.outbox.poll-interval:500ms}")
     @Transactional
     public void publishPending() {
+        if (!outbox.tryRelayLock(RELAY_LOCK_KEY)) {
+            return; // another instance is publishing; try again on the next poll
+        }
         List<OutboxEvent> batch = outbox.lockNextBatch(BATCH_SIZE);
         for (OutboxEvent event : batch) {
             try {
