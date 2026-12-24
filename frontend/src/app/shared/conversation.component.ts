@@ -99,16 +99,12 @@ export class ConversationComponent {
     });
   }
 
-  /** Customer: thumbs up or down on an AI answer. The question sent along is the customer's last message before it. */
+  /** Customer: thumbs up or down on an AI answer. The server reads the question from the chat itself. */
   vote(message: ChatMessage, helpful: boolean): void {
-    const all = this.messages();
-    const index = all.findIndex((m) => m.id === message.id);
-    const question = all.slice(0, index).reverse().find((m) => m.senderType === 'CUSTOMER')?.content;
-    if (!question) return;
     const previous = this.votes()[message.id];
     this.votes.update((v) => ({ ...v, [message.id]: helpful }));
     this.api
-      .sendFeedback({ messageId: message.id, conversationId: this.conversationId(), question, answer: message.content, helpful })
+      .sendFeedback({ messageId: message.id, conversationId: this.conversationId(), helpful })
       .subscribe({
         error: () => {
           this.votes.update((v) => {

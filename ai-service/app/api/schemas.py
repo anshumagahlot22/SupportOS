@@ -148,10 +148,9 @@ class SuggestOut(CamelModel):
 
 
 class FeedbackIn(CamelModel):
+    """Only ids and the vote: the question and answer are read from the conversation itself."""
     message_id: str = Field(min_length=1, max_length=100)
     conversation_id: str = Field(min_length=1, max_length=100)
-    question: str = Field(min_length=1, max_length=2000)
-    answer: str = Field(min_length=1, max_length=4000)
     helpful: bool
 
 

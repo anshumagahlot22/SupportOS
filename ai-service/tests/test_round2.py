@@ -4,7 +4,8 @@ import uuid
 from app.llm.client import FallbackChat
 from app.rag.answer import best_passage
 from app.search.hybrid import Candidate
-from tests.conftest import auth, ingest_seed_docs
+from tests.conftest import auth, ingest_seed_docs, token
+from tests.test_bug_feedback_ownership import StubConversations
 from tests.test_api import DownChat
 
 RETURNS = Candidate(uuid.uuid4(), uuid.uuid4(), "Refunds and returns", "Refunds and returns > Return window",
@@ -40,18 +41,21 @@ def test_handovers_and_thumbs_down_show_up_in_the_gap_report(client):
     for _ in range(2):
         client.post("/api/ai/answer", headers=auth("CUSTOMER"), json={"question": "Do you sell gift wrapping?"})
     client.post("/api/ai/answer", headers=auth("CUSTOMER"), json={"question": "do you sell gift wrapping"})
-    r = client.post("/api/ai/feedback", headers=auth("CUSTOMER"), json={
-        "messageId": "m-1", "conversationId": "c-1", "question": "Can I return clothes?",
-        "answer": "Electronics have a 7-day window.", "helpful": False})
+    owner = token("CUSTOMER")
+    client.app.state.conversations = StubConversations(owner)
+    r = client.post("/api/ai/feedback", headers={"Authorization": f"Bearer {owner}"},
+                    json={"messageId": "m2", "conversationId": "c-1", "helpful": False})
     assert r.status_code == 204
     gaps = client.get("/api/ai/kb/gaps", headers=auth("ADMIN")).json()
     assert gaps[0]["question"].lower().startswith("do you sell gift wrapping") and gaps[0]["handovers"] == 3
-    assert any(g["question"] == "Can I return clothes?" and g["thumbsDown"] == 1 for g in gaps)
+    assert any(g["question"] == "Can I return a shirt?" and g["thumbsDown"] == 1 for g in gaps)
 
 
 def test_a_second_vote_replaces_the_first(client):
-    headers = auth("CUSTOMER")
-    vote = {"messageId": "m-2", "conversationId": "c-1", "question": "Is delivery free?", "answer": "Above ₹499."}
+    owner = token("CUSTOMER")
+    client.app.state.conversations = StubConversations(owner)
+    headers = {"Authorization": f"Bearer {owner}"}
+    vote = {"messageId": "m2", "conversationId": "c-1"}
     client.post("/api/ai/feedback", headers=headers, json={**vote, "helpful": False})
     client.post("/api/ai/feedback", headers=headers, json={**vote, "helpful": True})
     stats = client.get("/api/ai/stats", headers=auth("ADMIN")).json()
@@ -61,4 +65,4 @@ def test_a_second_vote_replaces_the_first(client):
 def test_only_admins_see_gaps_and_only_customers_vote(client):
     assert client.get("/api/ai/kb/gaps", headers=auth("AGENT")).status_code == 403
     assert client.post("/api/ai/feedback", headers=auth("AGENT"), json={
-        "messageId": "m", "conversationId": "c", "question": "q", "answer": "a", "helpful": True}).status_code == 403
+        "messageId": "m", "conversationId": "c", "helpful": True}).status_code == 403

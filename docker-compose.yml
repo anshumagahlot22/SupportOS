@@ -117,6 +117,7 @@ services:
       DB_HOST: postgres
       REDIS_URL: redis://redis:6379
       TOOLS_API_URL: http://tools-api:8083
+      TICKET_SERVICE_URL: http://ticket-service:8082
       # Ollama running on your machine (not in Compose)
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_FROM_DOCKER:-http://host.docker.internal:11434}
     extra_hosts:

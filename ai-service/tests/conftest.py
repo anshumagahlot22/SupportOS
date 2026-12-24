@@ -55,8 +55,10 @@ def client(app_client):
         conn.execute("TRUNCATE kb_documents, agent_approvals, answer_log, answer_feedback CASCADE")
     state.answers.clear_cache()
     original_chat = state.answers._chat
+    original_conversations = state.conversations
     yield app_client
     state.answers._chat = original_chat
+    state.conversations = original_conversations
 
 
 def token(role: str, expires_in: int = 300) -> str:

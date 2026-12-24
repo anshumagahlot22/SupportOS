@@ -12,6 +12,7 @@ from app.agent.classifier import IntentClassifier
 from app.agent.graph import SupportAgent
 from app.agent.tools import ToolsApiClient
 from app.api.routes import router
+from app.conversations import TicketConversations
 from app.config import Settings, get_settings
 from app.db import create_pool, migrate
 from app.errors import install_error_handlers
@@ -45,6 +46,7 @@ def wire(app: FastAPI, settings: Settings) -> None:
     s.answers = AnswerService(searcher, reranker, chat, settings, cache, s.quality)
     s.suggest = SuggestService(searcher, reranker, chat, settings)
     s.tools = ToolsApiClient(settings)
+    s.conversations = TicketConversations(settings)
     s.approvals = ApprovalRepository(pool)
     s.agent = SupportAgent(IntentClassifier(chat), s.tools, s.answers, settings,
                            create_checkpointer(settings), s.approvals)

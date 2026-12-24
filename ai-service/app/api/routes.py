@@ -9,6 +9,7 @@ from app.agent.tools import acting_as
 from app.api.schemas import (AgentAction, AgentChatIn, AgentChatOut, AnswerIn, ApprovalDecisionIn,
                              ApprovalDecisionOut, ApprovalOut, PendingApproval, SuggestIn, SuggestOut, FeedbackIn, GapOut, AnswerStatsOut, AnswerOut, CitationOut, DocumentIn, DocumentOut, IngestOut,
                              SearchHit, SearchIn)
+from app.conversations import question_for
 from app.errors import ApiException
 from app.kb.repository import DocumentRow
 from app.security import CurrentUser, Role, current_user, require_roles
@@ -199,9 +200,21 @@ def suggest_reply(body: SuggestIn, request: Request, _: CurrentUser = Depends(re
 
 @router.post("/feedback", status_code=status.HTTP_204_NO_CONTENT)
 def answer_feedback(body: FeedbackIn, request: Request, user: CurrentUser = Depends(require_roles(Role.CUSTOMER))):
-    """Thumbs up or down on an AI chat message, from the customer who got it."""
+    """Thumbs up or down on an AI chat message, from the customer who got it.
+
+    The conversation is read from ticket-service with the voter's own token, so a vote on someone
+    else's chat is refused there, and the stored question and answer are the real ones.
+    """
+    bearer = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    messages = request.app.state.conversations.messages_for(body.conversation_id, bearer)
+    if messages is None:
+        raise ApiException(404, "NOT_FOUND", "Conversation not found")
+    pair = question_for(messages, body.message_id)
+    if pair is None:
+        raise ApiException(400, "NOT_AN_AI_ANSWER", "Only answers from the assistant can be rated")
+    question, answer = pair
     request.app.state.quality.record_feedback(body.message_id, str(user.user_id), body.conversation_id,
-                                              body.question, body.answer, body.helpful)
+                                              question, answer, body.helpful)
 
 
 @router.get("/kb/gaps", response_model=list[GapOut], response_model_by_alias=True)
