@@ -44,9 +44,10 @@ export class ApiService {
     return this.http.get<Conversation[]>(`/api/tickets/${ticketId}/conversations`);
   }
 
+  /** The newest 200 messages, oldest first. Also used to catch up after a reconnect. */
   messages(conversationId: string): Observable<ChatMessage[]> {
     return this.http
-      .get<Page<ChatMessage>>(`/api/conversations/${conversationId}/messages`, { params: { size: 200 } })
+      .get<Page<ChatMessage>>(`/api/conversations/${conversationId}/messages`, { params: { size: 200, latest: true } })
       .pipe(map((p) => p.content));
   }
 
@@ -107,7 +108,7 @@ export class ApiService {
     return this.http.post<Suggestion>('/api/ai/agent/suggest', { messages: recent });
   }
 
-  sendFeedback(vote: { messageId: string; conversationId: string; question: string; answer: string; helpful: boolean }): Observable<void> {
+  sendFeedback(vote: { messageId: string; conversationId: string; helpful: boolean }): Observable<void> {
     return this.http.post<void>('/api/ai/feedback', vote);
   }
 

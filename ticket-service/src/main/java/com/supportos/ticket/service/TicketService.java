@@ -24,6 +24,8 @@ import com.supportos.ticket.domain.TicketStatusChangeRepository;
 import com.supportos.ticket.outbox.OutboxWriter;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -136,6 +140,17 @@ public class TicketService {
     public Page<MessageResponse> messages(AuthenticatedUser user, UUID conversationId, Pageable pageable) {
         loadVisibleConversation(user, conversationId);
         return messages.findByConversationIdOrderByCreatedAtAsc(conversationId, pageable).map(MessageResponse::from);
+    }
+
+    /** The newest page of a conversation, returned oldest first so it reads like a chat. */
+    @Transactional(readOnly = true)
+    public Page<MessageResponse> latestMessages(AuthenticatedUser user, UUID conversationId, Pageable pageable) {
+        loadVisibleConversation(user, conversationId);
+        Page<Message> newestFirst = messages.findByConversationIdOrderByCreatedAtDesc(conversationId,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        List<MessageResponse> chatOrder = new ArrayList<>(newestFirst.map(MessageResponse::from).getContent());
+        Collections.reverse(chatOrder);
+        return new PageImpl<>(chatOrder, newestFirst.getPageable(), newestFirst.getTotalElements());
     }
 
     @Transactional
