@@ -192,6 +192,7 @@ cd ai-service && python scripts/bench_answers.py              # answer latency, 
 | POST, GET | `/api/admin/users` | admin |
 | POST | `/api/tickets` | customer |
 | GET | `/api/tickets`, `/api/tickets/{id}`, `/api/tickets/{id}/conversations` | owner or staff |
+| GET | `/api/conversations/{id}/messages?latest=true` (newest page, oldest first) | owner or staff |
 | PATCH | `/api/tickets/{id}/status`, `/api/tickets/{id}/assignee` | agent, admin |
 | GET, POST | `/api/conversations/{id}/messages` | owner or staff |
 | GET | `/api/tickets/{id}/sla` | agent, admin |
@@ -226,6 +227,18 @@ Day 8 was three rounds of find a gap, build one feature and one optimisation, an
 | 1. User experience | Agents typed every reply; every FAQ paid for search and an LLM call | Suggested replies in the console; Redis semantic cache for confident answers, cleared on KB changes | Repeat question p50 608 ms → 6 ms |
 | 2. AI quality | Offline answer quoted the first sentence (earbuds got the 10-day rule); no record of failed questions | Best-sentence fallback; answer log, 👍/👎, Knowledge gaps tab; two doc fixes from the gaps | Eval answers correct 8/20 → 20/20 |
 | 3. Performance | Seq scan on the staff list at 200k tickets; FAQ p95 7.25 s under load; STOMP in the initial bundle; no dashboard | Analytics tab; two indexes; bigger AI thread pool; lazy STOMP; OnPush | Staff list 22.5 ms → 0.05 ms; FAQ p95 7.25 s → 1.99 s; bundle 86 → 82 kB gzipped |
+
+## Bugs fixed
+
+Days 9 and 10 are bug rounds: pick an area, try to break it, then log the bug as a GitHub issue with steps to reproduce and the root cause, fix it, and add a regression test.
+
+| # | Area | Bug | Root cause | Fix and test |
+|---|---|---|---|---|
+| [#9](https://github.com/anshumagahlot22/SupportOS/issues/9) | Auth and security | Any customer could rate anyone's chat and put made-up text in the admin's knowledge-gap report | Feedback endpoint trusted the client for the conversation, question and answer | Read the chat from ticket-service with the voter's own token; take the question and answer from it. `test_bug_feedback_ownership.py` |
+| [#10](https://github.com/anshumagahlot22/SupportOS/issues/10) | Chat reliability | Past 200 messages the newest never showed, even after a reconnect | The chat loaded page 0 of an oldest-first list | `latest=true` returns the newest page in chat order. `LongConversationIntegrationTest` |
+| [#11](https://github.com/anshumagahlot22/SupportOS/issues/11) | Kafka flows | Two ticket-service instances could publish one ticket's events out of order | `SKIP LOCKED` let a second relay send later events while the first held earlier ones | One relay publishes at a time (Postgres advisory lock). `OutboxOrderingIntegrationTest` |
+| [#12](https://github.com/anshumagahlot22/SupportOS/issues/12) | Ticket lifecycle and SLA | A reopened ticket had no SLA timer and could never breach | Only "finished" status changes were handled | Reopening restarts the resolution timer from the reopen. `SlaTimerIntegrationTest` |
+| [#13](https://github.com/anshumagahlot22/SupportOS/issues/13) | RAG answers | An answer from a policy replaced mid-question could stay cached for a day | An in-flight answer was stored after the cache was cleared | Generation counter: store only if the knowledge base didn't change. `test_bug_stale_cache.py` |
 
 ## Releases
 
