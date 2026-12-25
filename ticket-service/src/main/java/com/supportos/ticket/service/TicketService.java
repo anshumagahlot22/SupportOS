@@ -9,6 +9,8 @@ import com.supportos.ticket.api.TicketDtos.ConversationResponse;
 import com.supportos.ticket.api.TicketDtos.CreateTicketRequest;
 import com.supportos.ticket.api.TicketDtos.MessageResponse;
 import com.supportos.ticket.api.TicketDtos.TicketCreatedResponse;
+import com.supportos.ticket.api.TicketDtos.PageInfo;
+import com.supportos.ticket.api.TicketDtos.TicketPage;
 import com.supportos.ticket.api.TicketDtos.TicketResponse;
 import com.supportos.ticket.domain.Conversation;
 import com.supportos.ticket.domain.ConversationRepository;
@@ -82,8 +84,8 @@ public class TicketService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TicketResponse> list(AuthenticatedUser user, TicketStatus status, boolean assignedToMe,
-                                     Pageable pageable) {
+    public TicketPage list(AuthenticatedUser user, TicketStatus status, boolean assignedToMe,
+                           Pageable pageable, boolean includeTotal) {
         Specification<Ticket> spec = (root, q, cb) -> cb.conjunction();
         if (!user.isStaff()) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("customerId"), user.userId()));
@@ -91,9 +93,20 @@ public class TicketService {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("assignedAgentId"), user.userId()));
         }
         if (status != null) {
-            spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), status));
+            Specification<Ticket> byStatus = (root, q, cb) -> cb.equal(root.get("status"), status);
+            spec = spec.and(byStatus);
         }
-        return tickets.findAll(spec, pageable).map(TicketResponse::from);
+        if (includeTotal) {
+            Page<Ticket> page = tickets.findAll(spec, pageable);
+            return new TicketPage(page.map(TicketResponse::from).getContent(),
+                    new PageInfo(pageable.getPageSize(), pageable.getPageNumber(), page.hasNext(),
+                            page.getTotalElements(), page.getTotalPages()));
+        }
+        // Read one row more than the page: that answers "is there a next page" without a count(*)
+        List<Ticket> rows = tickets.findPagePlusOne(spec, pageable);
+        boolean hasNext = rows.size() > pageable.getPageSize();
+        List<TicketResponse> content = rows.stream().limit(pageable.getPageSize()).map(TicketResponse::from).toList();
+        return new TicketPage(content, new PageInfo(pageable.getPageSize(), pageable.getPageNumber(), hasNext, null, null));
     }
 
     @Transactional(readOnly = true)

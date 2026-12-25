@@ -69,6 +69,10 @@ class TicketApiIntegrationTest extends IntegrationTestBase {
 
         mvc.perform(get("/api/tickets").header("Authorization", bearer(fresh)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.page.hasNext").value(false))
+                .andExpect(jsonPath("$.page.totalElements").doesNotExist());
+        mvc.perform(get("/api/tickets?includeTotal=true").header("Authorization", bearer(fresh)))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 

@@ -39,7 +39,7 @@ export interface Ticket {
 
 export interface Page<T> {
   content: T[];
-  page: { size: number; number: number; totalElements: number; totalPages: number };
+  page: { size: number; number: number; hasNext?: boolean; totalElements?: number; totalPages?: number };
 }
 
 export interface Conversation {
