@@ -34,4 +34,9 @@ def check_refund(order: OrderInfo, amount: Decimal, auto_limit: Decimal) -> Poli
     if amount > auto_limit:
         return PolicyDecision("needs_approval", "OVER_AUTO_LIMIT",
                               f"Refunds above ₹{auto_limit:,.0f} need a support agent's approval")
+    # The limit is per order, not per request: otherwise asking for the money in pieces under
+    # the limit gets any amount back with no person involved.
+    if order.refunded_amount + amount > auto_limit:
+        return PolicyDecision("needs_approval", "OVER_AUTO_LIMIT_TOTAL",
+                              f"Refunds on one order above ₹{auto_limit:,.0f} in total need a support agent's approval")
     return PolicyDecision("allow", "OK", "")
