@@ -26,7 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(properties = {
         "supportos.jwt.secret=" + IntegrationTestBase.SECRET,
-        "spring.jpa.properties.hibernate.generate_statistics=true"})
+        "spring.jpa.properties.hibernate.generate_statistics=true",
+        // Statistics count every statement in the app; keep background jobs quiet while counting
+        "supportos.outbox.relay-enabled=false",
+        "spring.kafka.listener.auto-startup=false",
+        "supportos.sla.scan-interval=1h"})
 class TicketListQueryIntegrationTest extends IntegrationTestBase {
 
     @Autowired TicketService tickets;
