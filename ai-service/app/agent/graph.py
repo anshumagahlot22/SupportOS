@@ -1,6 +1,7 @@
 """Support agent as a LangGraph state machine.
 
     classify ──► answer (RAG) ───────────────────────────────► END
+       ├──► small_talk (greeting or thanks, no lookup) ──────► END
        │
        ├──► lookup_order ──► decide ──► reply_status ───────► END
        │                       │
@@ -17,6 +18,7 @@ can change the wording of nothing but the classification.
 """
 import hashlib
 import logging
+import re
 from decimal import Decimal
 from typing import Any, TypedDict
 
@@ -91,6 +93,12 @@ class SupportAgent:
     def classify(self, state: AgentState) -> AgentState:
         c = self._classifier.classify(state["message"])
         return _visit(state, "classify", classification=c)
+
+    def small_talk(self, state: AgentState) -> AgentState:
+        thanks = re.search(r"\b(thank|thanks|thx|ty|great|perfect|ok|okay|bye|all)\b", state["message"], re.I)
+        text = ("You're welcome! Is there anything else I can help you with?" if thanks
+                else "Hi! How can I help you today? You can ask about an order, a refund or our policies.")
+        return _visit(state, "small_talk", reply=text, needs_human=False)
 
     def answer(self, state: AgentState) -> AgentState:
         result = self._answers.answer(state["message"])
@@ -194,6 +202,8 @@ class SupportAgent:
             return "escalate"
         if c.intent in ("order_status", "refund_request"):
             return "lookup_order"
+        if c.intent == "small_talk":
+            return "small_talk"
         return "answer"
 
     @staticmethod
@@ -218,16 +228,16 @@ class SupportAgent:
 
     def _build(self, checkpointer: BaseCheckpointSaver):
         g = StateGraph(AgentState)
-        for name in ("classify", "answer", "lookup_order", "reply_status", "policy_check", "await_approval",
-                     "execute", "deny", "escalate"):
+        for name in ("classify", "small_talk", "answer", "lookup_order", "reply_status", "policy_check",
+                     "await_approval", "execute", "deny", "escalate"):
             g.add_node(name, getattr(self, name))
         g.add_edge(START, "classify")
-        g.add_conditional_edges("classify", self.after_classify, ["answer", "lookup_order", "escalate"])
+        g.add_conditional_edges("classify", self.after_classify, ["small_talk", "answer", "lookup_order", "escalate"])
         g.add_conditional_edges("lookup_order", self.after_lookup, ["policy_check", "reply_status", "escalate", END])
         g.add_conditional_edges("policy_check", self.after_policy, ["execute", "await_approval", "deny"])
         g.add_conditional_edges("await_approval", self.after_approval, ["execute", END])
         g.add_conditional_edges("execute", self.after_execute, ["escalate", END])
-        for terminal in ("answer", "reply_status", "deny", "escalate"):
+        for terminal in ("small_talk", "answer", "reply_status", "deny", "escalate"):
             g.add_edge(terminal, END)
         return g.compile(checkpointer=checkpointer)
 
