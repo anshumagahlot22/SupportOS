@@ -1,5 +1,6 @@
 package com.supportos.ticket.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.supportos.ticket.domain.Conversation;
 import com.supportos.ticket.domain.Message;
 import com.supportos.ticket.domain.SenderType;
@@ -11,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class TicketDtos {
@@ -64,5 +66,16 @@ public final class TicketDtos {
             return new MessageResponse(m.getId(), m.getConversation().getId(), m.getSenderType(), m.getSenderId(),
                     m.getContent(), m.getCreatedAt());
         }
+    }
+
+    /**
+     * One page of tickets. Totals are filled only when asked for ({@code includeTotal=true}),
+     * because counting every matching ticket costs far more than reading one page.
+     */
+    public record TicketPage(List<TicketResponse> content, PageInfo page) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PageInfo(int size, int number, boolean hasNext, Long totalElements, Integer totalPages) {
     }
 }

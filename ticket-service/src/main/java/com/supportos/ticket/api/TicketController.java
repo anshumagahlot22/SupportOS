@@ -6,11 +6,11 @@ import com.supportos.ticket.api.TicketDtos.ChangeStatusRequest;
 import com.supportos.ticket.api.TicketDtos.ConversationResponse;
 import com.supportos.ticket.api.TicketDtos.CreateTicketRequest;
 import com.supportos.ticket.api.TicketDtos.TicketCreatedResponse;
+import com.supportos.ticket.api.TicketDtos.TicketPage;
 import com.supportos.ticket.api.TicketDtos.TicketResponse;
 import com.supportos.ticket.domain.TicketStatus;
 import com.supportos.ticket.service.TicketService;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -47,12 +47,13 @@ public class TicketController {
     }
 
     @GetMapping
-    public Page<TicketResponse> list(@AuthenticationPrincipal AuthenticatedUser user,
-                                     @RequestParam(required = false) TicketStatus status,
-                                     @RequestParam(defaultValue = "false") boolean assignedToMe,
-                                     @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
-                                     Pageable pageable) {
-        return tickets.list(user, status, assignedToMe, pageable);
+    public TicketPage list(@AuthenticationPrincipal AuthenticatedUser user,
+                           @RequestParam(required = false) TicketStatus status,
+                           @RequestParam(defaultValue = "false") boolean assignedToMe,
+                           @RequestParam(defaultValue = "false") boolean includeTotal,
+                           @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+                           Pageable pageable) {
+        return tickets.list(user, status, assignedToMe, pageable, includeTotal);
     }
 
     @GetMapping("/{id}")
