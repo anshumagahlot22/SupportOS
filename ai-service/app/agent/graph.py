@@ -304,4 +304,18 @@ class SupportAgent:
             state.update(needs_human=True, escalation_reason=pending["reason"], pending_approval=pending,
                          reply=(f"A refund of ₹{Decimal(pending['amount']):,.2f} needs a support agent's approval. "
                                 "I've passed it on with your order details and will update you here."))
+        else:
+            self._prune(config["configurable"]["thread_id"])
         yield "result", state
+
+    def _prune(self, thread_id: str) -> None:
+        """Keep only the latest checkpoint of a finished turn. Every node step writes one, and
+        nothing reads the older ones: the next message needs only the latest state. A paused
+        approval is never pruned (it is skipped above), because resuming needs its checkpoint."""
+        prune = getattr(self.graph.checkpointer, "prune", None)
+        if prune is None:
+            return
+        try:
+            prune([thread_id], strategy="keep_latest")
+        except Exception as e:  # cleanup must never break a reply
+            log.warning("Checkpoint prune failed for %s: %s", thread_id, type(e).__name__)
