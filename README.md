@@ -191,7 +191,7 @@ cd ai-service && python scripts/bench_answers.py              # answer latency, 
 | GET | `/api/auth/me` | any signed-in user |
 | POST, GET | `/api/admin/users` | admin |
 | POST | `/api/tickets` | customer |
-| GET | `/api/tickets`, `/api/tickets/{id}`, `/api/tickets/{id}/conversations` | owner or staff |
+| GET | `/api/tickets` (`page.hasNext`; add `includeTotal=true` for totals), `/api/tickets/{id}`, `/api/tickets/{id}/conversations` | owner or staff |
 | GET | `/api/conversations/{id}/messages?latest=true` (newest page, oldest first) | owner or staff |
 | PATCH | `/api/tickets/{id}/status`, `/api/tickets/{id}/assignee` | agent, admin |
 | GET, POST | `/api/conversations/{id}/messages` | owner or staff |
@@ -239,8 +239,14 @@ Days 9 and 10 are bug rounds: pick an area, try to break it, then log the bug as
 | [#11](https://github.com/anshumagahlot22/SupportOS/issues/11) | Kafka flows | Two ticket-service instances could publish one ticket's events out of order | `SKIP LOCKED` let a second relay send later events while the first held earlier ones | One relay publishes at a time (Postgres advisory lock). `OutboxOrderingIntegrationTest` |
 | [#12](https://github.com/anshumagahlot22/SupportOS/issues/12) | Ticket lifecycle and SLA | A reopened ticket had no SLA timer and could never breach | Only "finished" status changes were handled | Reopening restarts the resolution timer from the reopen. `SlaTimerIntegrationTest` |
 | [#13](https://github.com/anshumagahlot22/SupportOS/issues/13) | RAG answers | An answer from a policy replaced mid-question could stay cached for a day | An in-flight answer was stored after the cache was cleared | Generation counter: store only if the knowledge base didn't change. `test_bug_stale_cache.py` |
+| [#15](https://github.com/anshumagahlot22/SupportOS/issues/15) | Agent graph | "Hi" and "thanks" were handed to a human agent | No route for small talk; the knowledge-base answer found nothing and handed over | `small_talk` intent and node; a greeting with a real question is still treated as the question. `test_bug_small_talk.py` |
+| [#16](https://github.com/anshumagahlot22/SupportOS/issues/16) | Prompt injection | Asking for a refund in pieces under ₹2,000 refunded a whole order with no person involved (classic injections held) | The limit was checked per request, not per order | Earlier refunds on the order count toward the limit. `test_bug_refund_splitting.py` |
+| [#17](https://github.com/anshumagahlot22/SupportOS/issues/17) | Resilience | A few seconds of Redis downtime dropped SLA timers for every new ticket | Three quick retries, then the dead-letter topic, which nothing reads | Redis and database outages retry with backoff for up to 15 minutes. `SlaRedisOutageIntegrationTest` |
+| [#18](https://github.com/anshumagahlot22/SupportOS/issues/18) | Load | Every ticket list call counted all matching tickets (staff list p50 20 ms at 200k tickets) | Spring Data `Page` always runs `count(*)` | Read one row more than the page; totals only with `includeTotal=true`. p50 20.3 → 6.7 ms. `TicketListQueryIntegrationTest` |
+| [#19](https://github.com/anshumagahlot22/SupportOS/issues/19) | Resource leaks | Agent checkpoints piled up in Redis: 190 keys for a 6-message chat, 339 MB after one load run | Every node step's checkpoint kept for 7 days | Prune to the latest checkpoint after each finished turn (never while an approval is paused). 190 → 2 keys. `test_bug_checkpoint_growth.py` |
 
 ## Releases
 
+- **v1.1** (26 Dec 2026): three feature rounds (suggested replies, answer cache, answer quality eval and knowledge gaps, analytics, indexes, load test) and ten bug fixes, each with a regression test (issues #9 to #13 and #15 to #19). 179 unit and integration tests plus the 13-check smoke test.
 - **v1.0** (23 Dec 2026): first working build. Auth and roles, tickets with SLA timers, live chat, Kafka events through an outbox, tools API with idempotent refunds and audit log, RAG answers with citations, the LangGraph agent with human approval, the Java-to-AI chat bridge with a circuit breaker, and the Angular chat, console and admin screens. 135 unit and integration tests plus the 13-check smoke test.
 
